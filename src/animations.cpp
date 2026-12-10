@@ -1,4 +1,4 @@
-// Kerosene - Animations: every scenario animation set in the game, played on you or on peds around you.
+// VexMenu - Animations: every scenario animation set in the game, played on you or on peds around you.
 //
 // GTA VI plays its ambient and player animations through scenarios: a scenario info (data/scenario/info/*.zmt,
 // keyed by name hash) picks conditional anim groups (data/scenario/conditionalanims) that play the clip
@@ -9,7 +9,7 @@
 //
 // Translations (0.10.0): animation and group names in the selected language, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 namespace anims {
 namespace {

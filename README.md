@@ -1,18 +1,15 @@
-# Kerosene v0.10.1-alpha
+# VexMenu
 
-<img width="2560" height="1369" alt="darner v2026 12 02 03-test_5KqHjylS3Q" src="https://github.com/user-attachments/assets/b0f86cd1-7500-45b1-8f2f-5f3111240581" />
+![VexMenu](data/banner.png)
 
-![Watch the Kerosene 0.9.0 showcase](https://www.youtube.com/watch?v=_8GTZNQ_laI)
+Menu brasileiro para o modo história de GTA VI. O projeto deriva do
+[Kerosene v0.10.1-alpha](https://github.com/ACDevkit/Kerosene/releases/tag/v0.10.1-alpha).
 
 A story-mode menu for **GTA VI** (Xbox Series build **1.0.2.1**) running under **VIctory**, **foxhound**,
 **darner**, **larp** (listed as CNF, including forks of it such as GIMZZY's build, **larp-amd** and **Nerr**), **Ocean Drive**
 or **Vodka**, built on the **ViceHook** SDK. Offline only.
 
-**[Download the latest release](https://github.com/ACDevkit/Kerosene/releases/latest)** · [kerosene.gg](https://kerosene.gg)
-
-**Community:** [Discord](https://discord.gg/sDN7XhsYy7) · [Fluxer](https://fluxer.gg/FzUNNmdM) · [YouTube](https://www.youtube.com/@GetKerosene) · [X](https://x.com/KEROSENEGG)
-
-**New in 0.10.1: Nerr and Vodka, Play as Nearest NPC and Saved NPCs.** The larp zip works on Nerr and on
+**Upstream in 0.10.1: Nerr and Vodka, Play as Nearest NPC and Saved NPCs.** The larp zip works on Nerr and on
 [Vodka](https://github.com/skuza-oss/vodka), and `install.bat` finds both by itself; under Vodka the menu opens with **F4**
 (see [Install](#install)). **Peds > Play as Nearest NPC** takes over a person in the street (Restore Original Character
 brings you back), **Copy Nearest NPC** makes you a copy of anyone near you, **Peds > Saved NPCs** keeps twenty people with their exact outfit, to spawn again or become,
@@ -23,9 +20,9 @@ with a wanted lock, **Lock Cash / BuckMe** and a working **Reveal Map** come fro
 woxa99's pull requests. Also fixed: a freeze, then a crash, under Nerr when a
 Bluetooth controller disconnected.
 
-**New in 0.10.0: Addons.** Other plugins can now add their own pages to Kerosene's menu. Drop an addon's `.asi` next
-to `Kerosene.asi` and its pages show under **Addons** on the main menu; making your own takes one C header and two
-functions (see [Addons](#addons), [docs/ADDONS.md](docs/ADDONS.md) and [kerosene.gg/addons](https://kerosene.gg/addons/)).
+**Upstream in 0.10.0: Addons.** Other plugins can now add their own pages to VexMenu's menu. Drop an addon's `.asi` next
+to `VexMenu.asi` and its pages show under **Addons** on the main menu; making your own takes one C header and two
+functions (see [Addons](#addons) and [docs/ADDONS.md](docs/ADDONS.md)).
 The addon API is by [NaVAWU](https://github.com/NaVAWU).
 
 Also new: the menu shows in full screen again; **Body Shape** for Jason and Lucia (body sliders, size, face, clothes fit
@@ -37,33 +34,40 @@ again. Everything is in the [changelog](CHANGELOG.md).
 
 ## Install
 
+The installer moves the old Kerosene plugin to its backup and copies its saved
+data into `mods\VexMenu` on the first upgrade. For a manual upgrade, close the
+game, move `mods\Kerosene.asi` outside the mods folder and copy the contents of
+`mods\Kerosene` into `mods\VexMenu` before applying the new package. A fresh
+configuration defaults to Português (Brasil).
+
+
 **Easy way:** download the zip for your emulator (below), extract it (right-click, *Extract All*) and double-click
 **`install.bat`**. It finds your emulator's folder (VIctory, foxhound, Ocean Drive, darner, larp and its forks, Nerr included, or Vodka),
-copies Kerosene in, moves any second copy of Kerosene or ViceHook out so nothing runs twice, and saves whatever it
-replaces in a `Kerosene-backup` folder. Use it again to update. It's a plain batch file (open it in Notepad to read it):
+copies VexMenu in, moves any second copy of VexMenu or ViceHook out so nothing runs twice, and saves whatever it
+replaces in a `VexMenu-backup` folder. Use it again to update. It's a plain batch file (open it in Notepad to read it):
 no admin rights, no internet. Or install by hand:
 
-1. Download `Kerosene-<version>-victory-darner.zip` from [Releases](https://github.com/ACDevkit/Kerosene/releases/latest)
-   (under larp / CNF, GIMZZY's build, larp-amd, Nerr or Vodka: `Kerosene-<version>-larp.zip`, see below).
+1. Use the package built from this repository for your emulator. See [Building from source](#building-from-source).
+   For larp, GIMZZY's build, larp-amd, Nerr or Vodka, use `VexMenu-<version>-larp.zip`.
 2. Open your emulator's mods folder (paste the path into Explorer's address bar):
    - VIctory, foxhound or Ocean Drive: `%LOCALAPPDATA%\victory\mods` (Ocean Drive loads mods from there, not from its own folder)
    - darner: `%LOCALAPPDATA%\darner\mods`
 3. Copy everything in the zip's `mods` folder into it, replacing files:
-   - `ViceHook.dll`: ViceHook (the `larp-support` build, reports 0.3.2), the script hook Kerosene runs on
-   - `Kerosene.asi`
-   - the folder `Kerosene` (`banner.png`, the `.txt` lists, `pricedown\`, `themes\` and `locales\`)
-4. Start the game. A notification says "Kerosene ... ready" and names the menu key: **F7** under VIctory,
+   - `ViceHook.dll`: ViceHook (the `larp-support` build, reports 0.3.2), the script hook VexMenu runs on
+   - `VexMenu.asi`
+   - the folder `VexMenu` (`banner.png`, the `.txt` lists, `pricedown\`, `themes\` and `locales\`)
+4. Start the game. A notification says "VexMenu ... ready" and names the menu key: **F7** under VIctory,
    **F6** under darner (darner uses F7 itself), **F5** under larp, GIMZZY's build, larp-amd and Nerr (larp uses F7 for its own
    first-person view, Nerr for Menyoo), **F4** under Vodka (it uses F5 to F10). Change keys in Menu Settings > Hotkeys. Themes: Menu Settings > Accent Color (see `themes\README.txt`).
 
-**larp (CNF)** has no mods folder of its own, so it has its own download, `Kerosene-<version>-larp.zip`, laid out
+**larp (CNF)** has no mods folder of its own, so it has its own download, `VexMenu-<version>-larp.zip`, laid out
 like larp's folder. The same zip works on **GIMZZY's larp build**, on **larp-amd** (iceboerg00's AMD fork of larp) and on
 **larp 1.2.4** (gamingwithhomie's release), tested in game (GIMZZY's: menu, controller and keyboard; larp-amd on an
 NVIDIA PC; larp 1.2.4: windowed and Alt+Enter full screen, keyboard and controller):
 
 1. Copy the zip's `bin` and `mods` folders into larp's folder (the one with `series-x.cmd`, or `play.cmd` in GIMZZY's
    build; larp-amd uses `series-x.cmd`), so you get
-   `larp\bin\xinput1_4.dll` (a small loader) and `larp\mods\ViceHook.dll`, `Kerosene.asi` and `Kerosene\`.
+   `larp\bin\xinput1_4.dll` (a small loader) and `larp\mods\ViceHook.dll`, `VexMenu.asi` and `VexMenu\`.
 2. Start the game as usual (`series-x.cmd`, or `play.cmd` in GIMZZY's build) and press **F5** (F7 is larp's own
    first-person view).
 
@@ -74,10 +78,10 @@ scripts (its `play.cmd` then stops with "not an option: recording_threads").
 finds Nerr by itself (or drag the `Nerr-Windows-x64` folder onto it). By hand, copy the zip's `bin` and `mods` folders
 into `Nerr-Windows-x64\runtime` (not into `Nerr-Windows-x64` itself) and leave Nerr's `runtime\mods\Menyoo` alone.
 Start the game from Nerr Launcher and press **F5**. Nerr uses F1 to F4, F7 (Menyoo) and F9 itself; if Ghost Observer's
-F4 gets in the way, change it in Menu Settings > Hotkeys. Leave Nerr's own "Load local DLL and ASI mods" off: Kerosene
+F4 gets in the way, change it in Menu Settings > Hotkeys. Leave Nerr's own "Load local DLL and ASI mods" off: VexMenu
 starts through its own loader. Tested in game on Nerr 4.0 r5: menu, noclip, wardrobe, model change, vehicle spawning.
 
-Keep **one** copy of Kerosene in the mods folder. Two copies (an older `.asi`, a renamed or repackaged one, or
+Keep **one** copy of VexMenu in the mods folder. Two copies (an older `.asi`, a renamed or repackaged one, or
 ViceHook loaded twice) made every action happen twice before 0.9.1: two cars per spawn, every message twice. From
 0.9.1 only one copy runs; an older copy is stopped and a notification names its file, so you can delete it
 (*Menu Settings > Diagnostics > One Copy Check* shows the state).
@@ -89,16 +93,16 @@ launcher's settings, a running Vodka, or by looking around your Desktop, Downloa
 loader there. By hand:
 
 1. Close the game and copy the zip's `bin\xinput1_4.dll` (the file, not the `bin` folder) and its `mods` folder beside
-   `vodka.exe`, so you get `vodka\xinput1_4.dll` and `vodka\mods\ViceHook.dll`, `Kerosene.asi` and `Kerosene\`. Vodka
+   `vodka.exe`, so you get `vodka\xinput1_4.dll` and `vodka\mods\ViceHook.dll`, `VexMenu.asi` and `VexMenu\`. Vodka
    ships neither, and its updater leaves both alone. Keep a copy of any other mod's `xinput1_4.dll` first.
 2. Press Play in the Vodka launcher, then **F4** (Vodka uses F5 to F10 itself: on foot, cursor, first person,
    camera, HUD, menu).
 
-To remove Kerosene from Vodka, delete `xinput1_4.dll` and the `mods` folder beside `vodka.exe`.
+To remove VexMenu from Vodka, delete `xinput1_4.dll` and the `mods` folder beside `vodka.exe`.
 
-`INSTALL.txt` in each zip has the same steps (and `install.bat` does them for you), plus updating, uninstalling and what to check if the menu doesn't open. To remove Kerosene from larp, delete `bin\xinput1_4.dll` and the `mods` folder (under Nerr: `runtime\bin\xinput1_4.dll`, and Kerosene's files in `runtime\mods`, not `Menyoo`).
+`INSTALL.txt` in each zip has the same steps (and `install.bat` does them for you), plus updating, uninstalling and what to check if the menu doesn't open. To remove VexMenu from larp, delete `bin\xinput1_4.dll` and the `mods` folder (under Nerr: `runtime\bin\xinput1_4.dll`, and VexMenu's files in `runtime\mods`, not `Menyoo`).
 
-**Linux:** Kerosene is Windows-only, but a Linux user has run it on **larp** under Wine/Proton. larp's folder sits inside its Wine prefix, so install the larp zip there as usual: `~/.local/share/larp/pfx/drive_c/users/steamuser/AppData/Local/larp` (copy the zip's `bin` and `mods` folders into it). The other launchers are untested on Linux; the same idea should apply, with their `mods` folder inside the launcher's Wine prefix (`%LOCALAPPDATA%\victory\mods` becomes `.../drive_c/users/steamuser/AppData/Local/victory/mods`), but nobody has confirmed it.
+**Linux:** VexMenu is Windows-only, but a Linux user has run it on **larp** under Wine/Proton. larp's folder sits inside its Wine prefix, so install the larp zip there as usual: `~/.local/share/larp/pfx/drive_c/users/steamuser/AppData/Local/larp` (copy the zip's `bin` and `mods` folders into it). The other launchers are untested on Linux; the same idea should apply, with their `mods` folder inside the launcher's Wine prefix (`%LOCALAPPDATA%\victory\mods` becomes `.../drive_c/users/steamuser/AppData/Local/victory/mods`), but nobody has confirmed it.
 
 ## Features
 
@@ -129,7 +133,7 @@ To remove Kerosene from Vodka, delete `xinput1_4.dll` and the `mods` folder besi
 - **World:** Clear Area, Reveal Map (0.10.1), freeze traffic, riots, teleport bookmarks, 1,414 named Locations, 1,424 scenario animations.
   Every teleport lands you on the ground (or the water), never under it
 - **Languages:** Brazilian Portuguese, English and Simplified Chinese (Menu Settings > Language)
-- **Addons:** other people's pages in the menu. Drop an addon's `.asi` next to `Kerosene.asi` and it shows under
+- **Addons:** other people's pages in the menu. Drop an addon's `.asi` next to `VexMenu.asi` and it shows under
   **Addons**, switched on and off in Addon Settings, with every call guarded (see [Addons](#addons))
 - Custom themes (`themes\*.ini`), keyboard and Xbox / PlayStation pads
 
@@ -141,7 +145,7 @@ This branch defaults to **Português (Brasil)** when no language has been saved.
 **Simplified Chinese** (简体中文) are also available. The translation system and Simplified Chinese are by
 [xuanwoa](https://github.com/xuanwoa) ([pull request #15](https://github.com/ACDevkit/Kerosene/pull/15)).
 To switch languages, open **Configurações do menu > Idioma** (Menu Settings > Language), select a language and reload
-the plugin. The selection is written to `Kerosene\settings.ini` as `language=pt-BR`, `en-US` or `zh-CN`. The locale
+the plugin. The selection is written to `VexMenu\settings.ini` as `language=pt-BR`, `en-US` or `zh-CN`. The locale
 covers menus, descriptions, notifications, ESP, overlay labels and display names. Where a translation is missing or
 invalid, the menu uses the English source.
 
@@ -150,22 +154,20 @@ keep game-facing identifiers such as model names, hashes and location IDs unchan
 
 ## Addons
 
-An addon adds its own pages to Kerosene's menu: a separate `.asi`, made by anyone, whose pages show under **Addons**
+An addon adds its own pages to VexMenu's menu: a separate `.asi`, made by anyone, whose pages show under **Addons**
 on the main menu (0.10.0, the addon API by [NaVAWU](https://github.com/NaVAWU),
 [pull request #30](https://github.com/ACDevkit/Kerosene/pull/30)).
 
-- **Install one:** copy its `.asi` into your mods folder next to `Kerosene.asi`, then start the game (or press
+- **Install one:** copy its `.asi` into your mods folder next to `VexMenu.asi`, then start the game (or press
   **Insert** to reload plugins) and open **Addons**. Delete the file to remove it.
 - **Addons > Addon Settings:** switch each addon on or off (it's remembered), see its status and last error, rescan,
   and set limits. An addon that crashes is caught; three crashes in 30 seconds switch it off until you switch it on
   again.
 - **Only install addons you trust:** an addon is native code running inside the game, like any plugin.
-- **Make one:** a single C header (`include/kerosene_addon.h`) and two exported functions. Add buttons, switches,
-  numbers, lists and text prompts, keep settings between sessions, add vehicles, peds, places and themes to Kerosene's
+- **Make one:** a single C header (`include/vexmenu_addon.h`) and two exported functions. Add buttons, switches,
+  numbers, lists and text prompts, keep settings between sessions, add vehicles, peds, places and themes to VexMenu's
   lists, run code every frame, and hear about spawns, teleports and Turn Everything Off. Start with the two examples in
-  `examples\` (double-click their `build.bat`) and [docs/ADDONS.md](docs/ADDONS.md) (also at
-  [kerosene.gg/addons](https://kerosene.gg/addons/)): installing, a first addon in a few minutes, how it works and the
-  full reference.
+  `examples\` (double-click their `build.bat`) and [docs/ADDONS.md](docs/ADDONS.md) for installation, examples and the API reference.
 
 ## Controls
 
@@ -183,12 +185,12 @@ on the main menu (0.10.0, the addon API by [NaVAWU](https://github.com/NaVAWU),
 | Noclip | WASD (where the camera looks), Space/E up, Ctrl/Q down, Shift fast, Alt slow | left stick, triggers |
 | Freecam | WASD, Space/E up, Ctrl/Q down, Shift fast, Alt slow, mouse or arrows look, Z/X zoom | left stick, triggers, right stick look |
 
-\* Hotkeys can be changed in Menu Settings > Hotkeys (press a row, then the new key) or in `Kerosene\settings.ini`
+\* Hotkeys can be changed in Menu Settings > Hotkeys (press a row, then the new key) or in `VexMenu\settings.ini`
 (`menu_key`, `clean_key`, `ghost_key`, `noclip_key`, `first_person_key`: F1-F12, Home, End, Page Up, Page Down, Delete, Num * / - +, Scroll Lock,
 Pause, or `auto`). darner uses F1-F3, F7 and F8 for its own menus; larp F6 (lets the mouse go), F7 (its first-person
-view), F9 and F10 (GIMZZY's build also F2); Vodka F5 to F10. Those can't be Kerosene hotkeys there; ViceHook uses ` and Insert.
+view), F9 and F10 (GIMZZY's build also F2); Vodka F5 to F10. Those can't be VexMenu hotkeys there; ViceHook uses ` and Insert.
 Nerr uses F1 to F4 (settings, FPS advisor, performance panel, pipeline panel), F7 (Menyoo) and F9 (mouse) itself:
-Kerosene runs there with larp's keys, so if Ghost Observer's F4 gets in the way, change it in Menu Settings > Hotkeys.
+VexMenu runs there with larp's keys, so if Ghost Observer's F4 gets in the way, change it in Menu Settings > Hotkeys.
 Pads: Xbox pads (and anything DS4Windows or Steam shows as one) under every layer; under larp, larp-amd, GIMZZY's build, Nerr and Vodka
 also every pad larp reads itself, PlayStation pads included. **Ocean Drive** doesn't pick up a PlayStation pad by itself:
 start DS4Windows (or Steam Input) first, as under VIctory. larp reads PlayStation pads only when `SDL3.dll` is in
@@ -199,7 +201,7 @@ picked the game's window once at start and could keep the menu hidden in larp's 
 starts with an `overlay: ready` line; if the menu still doesn't show, its `overlay:` lines say why: send the log with
 your report.
 
-**Pad doesn't open the menu?** Since 0.9.2 Kerosene reads the pad itself as well as through ViceHook, so RB + d-pad
+**Pad doesn't open the menu?** Since 0.9.2 VexMenu reads the pad itself as well as through ViceHook, so RB + d-pad
 left opens the menu in full screen too (before, a pad could do nothing in full screen on some larp builds). Under larp,
 PlayStation pads still need `SDL3.dll` (above).
 
@@ -230,17 +232,17 @@ marked **N/A**, and say what to use instead. The full list, with the reasons, is
 - Body Shape is EXP and for Jason and Lucia only (never a model you became); don't run it together with the Modmee
   Character Editor itself.
 - Bodyguards: police outfits can't be guards (the game turns them on you when you're wanted). See [research/bodyguards/POLICE.md](research/bodyguards/POLICE.md).
-- larp only: larp can stop with "GPU device removed"; the fix is the NVIDIA driver setting 0x001abc0f. larp's own first person (F7) and Kerosene's First Person (F12 there) are two ways to one view: use one. See [research/larp/NOTES.md](research/larp/NOTES.md).
+- larp only: larp can stop with "GPU device removed"; the fix is the NVIDIA driver setting 0x001abc0f. larp's own first person (F7) and VexMenu's First Person (F12 there) are two ways to one view: use one. See [research/larp/NOTES.md](research/larp/NOTES.md).
 
 ## Building from source
 
 1. Install [Visual Studio](https://visualstudio.microsoft.com) 2022 or newer (Community is free) or the Build
    Tools, with the **Desktop development with C++** workload.
 2. Double-click `build.bat`. It finds the compiler, builds against the ViceHook SDK in `sdk\vicehook`, and writes
-   `build\Kerosene.asi`.
+   `build\VexMenu.asi`.
 
-`release.bat` does the same, then makes the two install zips in `dist\` (`Kerosene-<version>-victory-darner.zip`, and
-`Kerosene-<version>-larp.zip` laid out for larp, which also covers Nerr and Vodka; it prints their SHA-256, which
+`release.bat` does the same, then makes the two install zips in `dist\` (`VexMenu-<version>-victory-darner.zip`, and
+`VexMenu-<version>-larp.zip` laid out for larp, which also covers Nerr and Vodka; it prints their SHA-256, which
 GitHub also lists beside each file). It expects the `ViceHook.dll` to ship at `build\ViceHook.dll`, or `VICEHOOK_DLL`,
 and ViceHook's loader at `build\xinput1_4.dll`, or `VICEHOOK_LOADER`. The loader already finds `mods\` beside
 `vodka.exe`;
@@ -253,7 +255,7 @@ How the code is organised, the data files and the research notes are in [docs/DE
 
 ## Credits
 
-- [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the script hook Kerosene runs on. Its SDK headers ship in
+- [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the script hook VexMenu runs on. Its SDK headers ship in
   `sdk\vicehook` (with its licence and notices). The zip's `ViceHook.dll` and larp loader are built from the
   [`larp-support`](https://github.com/ACDevkit/vicehook/tree/larp-support) branch: upstream 0.3.2 (which merged the
   darner support, [pull request #3](https://github.com/0x000NULL/vicehook/pull/3)) plus larp support and SDL 3 pads
@@ -270,11 +272,11 @@ How the code is organised, the data files and the research notes are in [docs/DE
 - [dschmidt10](https://github.com/dschmidt10) ([pull request #26](https://github.com/ACDevkit/Kerosene/pull/26)): Character
   Looks, any ped in one of its model's own looks, tested in game. The game routines and their order come from the
   [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) by Sweet-Victory (GPL-3.0-or-later;
-  Kerosene's `looks.cpp` is its own code calling the game).
+  VexMenu's `looks.cpp` is its own code calling the game).
 - [lemonteaau](https://github.com/lemonteaau) ([pull request #16](https://github.com/ACDevkit/Kerosene/pull/16)): No Ragdoll that holds against explosions, and the
   high-fall recovery, tested in game.
 - [NaVAWU](https://github.com/NaVAWU) ([pull request #30](https://github.com/ACDevkit/Kerosene/pull/30)): the addon API
-  (`include/kerosene_addon.h`, `src/addons.cpp`, `docs/ADDONS.md`, the two examples and their simulator test).
+  (`include/vexmenu_addon.h`, `src/addons.cpp`, `docs/ADDONS.md`, the two examples and their simulator test).
 - [woxa99](https://github.com/woxa99) ([pull request #20](https://github.com/ACDevkit/Kerosene/pull/20)): the Vodka port
   (Vodka's keys, the layer, the loader change in `release/vicehook-vodka-loader.patch`), Play as Nearest NPC, Saved
   Character Looks, Select Nearest Ped on the Clothing page, the addresses behind Add Cash from $0, Unlimited Focus, the idea of Saved NPCs, the Right action on menu rows and the game-session check in `state.ini` (0.10.1). Vodka itself is by
@@ -291,7 +293,7 @@ How the code is organised, the data files and the research notes are in [docs/DE
   finding the game's one fog map in the running game (0.10.1).
 - [Modmee](https://github.com/Modmee) ([Modmee Character Editor](https://github.com/Modmee/modmee-character-editor),
   GPL-3.0-or-later, used with its author's permission): how Body Shape works, the body controls, size, the pose hook,
-  face shape, clothes fit, bounce and standing height. Kerosene's `bodyshape.cpp` is its own code written from it.
+  face shape, clothes fit, bounce and standing height. VexMenu's `bodyshape.cpp` is its own code written from it.
 - KLVS and Z-ROX: the research and data the Modmee Character Editor is built on (the body-control store, the setter and
   the bone look-up).
 - SixNG by holdmysocks, the library behind OpenVI by TheoBIET (GPL-3.0): the game's own
@@ -301,7 +303,7 @@ How the code is organised, the data files and the research notes are in [docs/DE
 - [wangziyi12939](https://github.com/wangziyi12939): an independent zh-CN implementation shared on pull request #15
   (CJK text width and wrapping, non-Latin titles in the normal font), which the Chinese wrapping follows.
 - [GTA VI Landmarks Data](https://map.gtadb.org) (CC BY 4.0) by gtadb.org and contributors: the positions in
-  `locations.txt`. Changes: reformatted for Kerosene, regions and categories added, only places with a position kept.
+  `locations.txt`. Changes: reformatted for VexMenu, regions and categories added, only places with a position kept.
 - [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) and [letilav0/VISE](https://github.com/letilav0/VISE)
   (MIT): how to reach the wallet (Add / Set Cash, BuckMe); VISE and KillianG's gta6-cheat-menu: the weapon carry limits
   behind Loadouts; VISE: the vehicle mod component the `vmod` probe reads, and the petrol natives behind Refuel and Infinite
@@ -316,15 +318,13 @@ How the code is organised, the data files and the research notes are in [docs/DE
   native used by World; the unlock behind No Key Needed, the way the Relationship is set past the story's range, and the
   scores Criminal Profile picks (0.10.1).
 
-Each finding was checked against the game exe, and Kerosene's code is its own; `release\THIRD-PARTY.txt` has the details.
+Each finding was checked against the game exe, and VexMenu's code is its own; `release\THIRD-PARTY.txt` has the details.
 
-Not affiliated with Rockstar Games or Take-Two. Story mode only; Kerosene never touches online play. This repository
+Not affiliated with Rockstar Games or Take-Two. Story mode only; VexMenu never touches online play. This repository
 contains no game files: the scripts in `tools/` read your own copy.
 
 ## Licence
 
-Kerosene is MIT-licensed (`LICENSE`), copyright (c) 2026 ACDevkit and the Kerosene contributors. The official source is
-[github.com/ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene) and the official site is [kerosene.gg](https://kerosene.gg).
-Forks and rebuilds are welcome under the MIT terms: keep the copyright and permission notice in `LICENSE`, and keep the
-third-party credits above and in `release\THIRD-PARTY.txt`, which carry their own terms (the NativeDB and the landmarks
-data need attribution under CC BY 4.0). Third-party parts keep their own licences.
+VexMenu derives from [Kerosene](https://github.com/ACDevkit/Kerosene), by ACDevkit and the Kerosene contributors.
+The MIT copyright and permission notice are in [LICENSE](LICENSE). Third-party credits and their terms are in
+[release/THIRD-PARTY.txt](release/THIRD-PARTY.txt).

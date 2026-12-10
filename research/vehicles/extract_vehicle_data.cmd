@@ -1,5 +1,5 @@
 @echo off
-rem Kerosene research (0.9.2): the game's vehicle definitions, for every variant (police, taxi...) and exact categories.
+rem VexMenu research (0.9.2): the game's vehicle definitions, for every variant (police, taxi...) and exact categories.
 rem Reads your game folder with vicerpf (read only) and writes research\vehicles\. Takes a few minutes.
 setlocal
 cd /d "%~dp0"

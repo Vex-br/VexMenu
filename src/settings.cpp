@@ -1,7 +1,7 @@
-// Kerosene - Menu settings, diagnostics, about. Settings live in Kerosene\settings.ini.
+// VexMenu - Menu settings, diagnostics, about. Settings live in VexMenu\settings.ini.
 //
 // Translations (0.10.0): Menu Settings > Language, by xuanwoa (github.com/xuanwoa, pull request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 extern bool g_unloaded;  // main.cpp
 
@@ -69,7 +69,7 @@ void load() {
         const std::string v = util::lower(util::trim(ini.get(ui::hotkeyIniKey(h), "auto")));
         s.keys[i] = (v.empty() || v == "auto") ? 0 : ui::keyFromName(v);
         if (!s.keys[i] && !v.empty() && v != "auto")
-            util::log("settings: %s = %s is not a key Kerosene can use; using %s", ui::hotkeyIniKey(h), v.c_str(),
+            util::log("settings: %s = %s is not a key VexMenu can use; using %s", ui::hotkeyIniKey(h), v.c_str(),
                       ui::keyName(ui::autoHotkey(h)).c_str());
     }
     // A key the emulator uses would do both (F7 is larp's first-person view since larp 4.3: issue #5): back to
@@ -108,7 +108,7 @@ void save() {
     for (int i = 0; i < int(ui::Hotkey::Count); ++i)
         ini.set(ui::hotkeyIniKey(ui::Hotkey(i)), s.keys[i] ? ui::keyName(s.keys[i]) : std::string("auto"));
     addons::writeSettings(ini);
-    ini.save(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n"
+    ini.save(path(), "# VexMenu settings (written by the menu; safe to edit while the game is closed)\n"
                      "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key): F1-F12, Home, End, Page Up, Page Down, Delete,\n"
                      "# Num *, Num /, Num -, Num +, Scroll Lock, Pause, or auto (F7/F8/F9/F11/F5; F6/F10/F9/F11/F5 under darner;\n"
                      "# F5/F8/F4/F11/F12 under larp; F4/F3/F2/F11/F12 under Vodka).\n"
@@ -130,36 +130,36 @@ int buildMenu() {
         .real("Position Y", &s.y, 0.0f, 0.40f, 0.005f, "%.3f", "Vertical position (0 = top edge).", persist)
         .real("Menu Width", &s.width, 0.20f, 0.34f, 0.005f, "%.3f", "Width as a fraction of the screen.", persist)
         .list("Accent Color", &s.accent, accents, "Neon accent for the selection bar, sliders and gradients. Christmas (Limited) adds a red and green banner, falling snow and a candy-cane title bar. "
-              "Custom themes: drop a .ini file in Kerosene\\themes and it's listed here (see themes\\README.txt). "
+              "Custom themes: drop a .ini file in VexMenu\\themes and it's listed here (see themes\\README.txt). "
               "A theme file you're editing is re-read as soon as you save it.", persist)
-        .action("Reload Themes", "Re-scan Kerosene\\themes for theme files (also done every time the menu opens).", [] {
+        .action("Reload Themes", "Re-scan VexMenu\\themes for theme files (also done every time the menu opens).", [] {
             int n = ui::reloadThemes();
             util::notify(n == 1 ? "%d custom theme found" : "%d custom themes found", n);
         })
-        .toggle("Show Logo Banner", &s.showLogo, "The Kerosene banner (Kerosene\\banner.png) in the header, or the drawn wordmark.", persist)
+        .toggle("Show Logo Banner", &s.showLogo, "The VexMenu banner (VexMenu\\banner.png) in the header, or the drawn wordmark.", persist)
         .toggle("Snow", &s.snow, "Falling snow in the banner on the Christmas theme (and custom themes with snow=1). Off: the menu is completely still while you aren't moving through it.", persist)
         .toggle("Footer Key Hints", &s.showHints, "Show the controls under the menu.", persist)
         .toggle("Pricedown Headings", &s.pricedown, "Page titles in the GTA Pricedown font. Off: the overlay's Segoe UI.", persist)
         .list("Language", &g_languageChoice, i18n::languages(), "Saved to settings.ini; reload the plugin for the new language to take effect.", [] {
             ui::settings.language = i18n::languageCode(g_languageChoice);
             save();
-            util::notify("Language saved: %s. Reload Kerosene to apply it.", ui::settings.language.c_str());
+            util::notify("Language saved: %s. Reload VexMenu to apply it.", ui::settings.language.c_str());
         })
         .real("Text Vertical Nudge", &s.textNudge, -0.30f, 0.30f, 0.02f, "%+.2f", "Raise or lower text inside its rows if it sits off-centre on your setup.", persist)
         .toggle("Experimental Options", &s.experimental,
                 "EXP options are built on natives whose GTA VI arguments aren't confirmed in game yet. Off: they're locked.", persist)
         .toggle("Clean Recording Mode", &s.cleanMode,
-                "For OBS: while the menu is closed, Kerosene draws nothing (no marker, freecam bar or notifications). Hotkey: see Hotkeys.")
+                "For OBS: while the menu is closed, VexMenu draws nothing (no marker, freecam bar or notifications). Hotkey: see Hotkeys.")
         .link("Hotkeys", keysM, "The keys that open the menu, toggle clean recording, Ghost Observer, Noclip and First Person. Press one, then the new key.")
         .link("Diagnostics", diag, "What this game build supports, checked live.")
-        .action("Reload Data Files", "Re-read vehicles.txt, peds.txt, bookmarks.txt and locations.txt from the Kerosene folder.", [] {
+        .action("Reload Data Files", "Re-read vehicles.txt, peds.txt, bookmarks.txt and locations.txt from the VexMenu folder.", [] {
             models::load();
             bookmarks::load();
             locations::load();
             util::notify("Data files reloaded");
-            addons::event(KEROSENE_EVENT_DATA_RELOADED);
+            addons::event(VEXMENU_EVENT_DATA_RELOADED);
         })
-        .action("Turn Everything Off", "Switch off every Kerosene effect: player, world, visuals, NPC, freecam, noclip.", [] {
+        .action("Turn Everything Off", "Switch off every VexMenu effect: player, world, visuals, NPC, freecam, noclip.", [] {
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
@@ -168,8 +168,8 @@ int buildMenu() {
             world::reset();
             visuals::reset();
             npc::reset();
-            util::notify("All Kerosene effects off");
-            addons::event(KEROSENE_EVENT_EFFECTS_OFF);
+            util::notify("All VexMenu effects off");
+            addons::event(VEXMENU_EVENT_EFFECTS_OFF);
         })
         .action("Reset UI", "Default position, size and colours.", [] {
             ui::Settings keep = ui::settings;
@@ -180,7 +180,7 @@ int buildMenu() {
             save();
             util::notify("Menu UI reset");
         })
-        .action("Unload Kerosene", "Turns everything off and ignores the menu key until the game restarts (or ViceHook's Insert reload).", [] {
+        .action("Unload VexMenu", "Turns everything off and ignores the menu key until the game restarts (or ViceHook's Insert reload).", [] {
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
@@ -193,7 +193,7 @@ int buildMenu() {
             addons::shutdown();
             ui::close();
             g_unloaded = true;
-            util::notify("Kerosene unloaded");
+            util::notify("VexMenu unloaded");
         })
         .link("About", about, "Version, credits and licences.");
 
@@ -264,16 +264,16 @@ int buildMenu() {
     };
 
     ui::get(diag).rebuild = [](ui::Menu& m) {
-        m.info("Kerosene", "Plugin version.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
-            .info("Game Build", util::fmt("Kerosene was built and checked against %s.", KEROSENE_GAME_BUILD_STR), [] {
+        m.info("VexMenu", "Plugin version.", [] { return std::string("v" VEXMENU_VERSION_STRING); })
+            .info("Game Build", util::fmt("VexMenu was built and checked against %s.", VEXMENU_GAME_BUILD_STR), [] {
                 uint32_t v = getGameVersion();
-                return v == KEROSENE_GAME_BUILD ? util::fmt("%s (OK)", KEROSENE_GAME_BUILD_STR) : util::fmt("%u (untested)", v);
+                return v == VEXMENU_GAME_BUILD ? util::fmt("%s (OK)", VEXMENU_GAME_BUILD_STR) : util::fmt("%u (untested)", v);
             })
             .info("ViceHook", "Hook version.", [] {
                 uint32_t v = getHookVersion();
                 return util::fmt("%u.%u.%u", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
             })
-            .info("One Copy Check", "Only one copy of Kerosene runs a game: any other copy in the mods folder waits (or, if it's older "
+            .info("One Copy Check", "Only one copy of VexMenu runs a game: any other copy in the mods folder waits (or, if it's older "
                   "than 0.9.1, is stopped and named in a notification), so nothing happens twice.", [] { return instance::status(); })
             .info("Vehicle Models", "Accepted by the game / checked / listed.", [] {
                 return util::fmt("%d / %d / %zu", models::accepted(models::VEHICLES), models::checked(models::VEHICLES), models::list(models::VEHICLES).size());
@@ -297,8 +297,8 @@ int buildMenu() {
     };
 
     ui::get(about)
-        .info("Kerosene", "A story-mode menu for GTA VI under VIctory, built on the ViceHook SDK.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
-        .info("Target", "", [] { return std::string(KEROSENE_GAME_BUILD_STR); })
+        .info("VexMenu", "A story-mode menu for GTA VI under VIctory, built on the ViceHook SDK.", [] { return std::string("v" VEXMENU_VERSION_STRING); })
+        .info("Target", "", [] { return std::string(VEXMENU_GAME_BUILD_STR); })
         .info("ViceHook", "Script hook, overlay and spawn calls: github.com/0x000NULL/vicehook (MIT).")
         .info("GTA VI NativeDB", "Native names and signatures: ScriptHook VI's NativeDB (CC BY 4.0), github.com/modpapi/scripthook-vi.")
         .info("Model Names", "Public GTA VI name list (ViceViewerVI, MIT; OpenVI-CE file list). Keys are MurmurHash3 of the names.")
@@ -321,9 +321,9 @@ int buildMenu() {
               "pull request #58.")
         .info("Reveal Map", "The game's one fog map, found in the running game: Kyuhl (github.com/Kyuhl), pull request #48.")
         .info("Add Cash from $0", "Paying the character you control through the game's own transaction: the method from worldsmith by "
-              "worldsmithh and the worldsmith contributors (GPL-3.0-or-later), the 1.0.2.1 addresses found by woxa99. Kerosene's code is its own.")
+              "worldsmithh and the worldsmith contributors (GPL-3.0-or-later), the 1.0.2.1 addresses found by woxa99. VexMenu's code is its own.")
         .info("Body Shape", "Body sliders, size, face, fit and bounce: the Modmee Character Editor by Modmee (github.com/Modmee), built on the research of KLVS and Z-ROX; body control names from SixNG by holdmysocks.")
-        .info("Offline Only", "Story mode only. Kerosene never touches online play.");
+        .info("Offline Only", "Story mode only. VexMenu never touches online play.");
     return id;
 }
 

@@ -1,11 +1,11 @@
 // Chaos Addon: every few seconds a random effect hits you, most of them for a short time and then undone.
 // By NaVAWU (github.com/NaVAWU), pull request #30.
 // An example of an addon that changes the game itself: it calls ViceHook's natives from its tick (they run on
-// Kerosene's UI fiber, where natives are fine but WAIT is not), stops its effects on "Turn Everything Off" (an
+// VexMenu's UI fiber, where natives are fine but WAIT is not), stops its effects on "Turn Everything Off" (an
 // event), and draws its own overlay unless clean recording mode is on (get_state). See docs\ADDONS.md.
-// Build with build.bat (it needs the ViceHook SDK), then copy ChaosAddon.asi next to Kerosene.asi.
+// Build with build.bat (it needs the ViceHook SDK), then copy ChaosAddon.asi next to VexMenu.asi.
 #define NOMINMAX  // windows.h (through the SDK) would turn std::max into a macro
-#include "kerosene_addon.h"
+#include "vexmenu_addon.h"
 
 #include <algorithm>
 #include <stdio.h>
@@ -14,8 +14,8 @@
 #include "natives.h"  // ViceHook SDK: the natives, and main.h for drawRect and drawText
 
 namespace {
-const KeroseneApiV1* g_api = nullptr;
-KeroItem g_masterItem = 0;
+const VexMenuApiV1* g_api = nullptr;
+VexItem g_masterItem = 0;
 bool g_on = false;
 int g_interval = 30;    // seconds between effects
 int g_lengthPct = 100;  // how long timed effects last, in percent of their normal length
@@ -106,8 +106,8 @@ void onRandom(void*) { triggerRandom(); }
 void onStop(void*) { stopAll(); }
 void onNext(void*, char* out, uint32_t cap) { snprintf(out, cap, g_on ? "%.0f s" : "off", std::max(0.0, g_next - g_now)); }
 
-// "Turn Everything Off" in Kerosene: undo what this addon applied and switch it off too.
-void onEffectsOff(void*, const KeroEventV1*) {
+// "Turn Everything Off" in VexMenu: undo what this addon applied and switch it off too.
+void onEffectsOff(void*, const VexEventV1*) {
     stopAll();
     g_on = false;
     g_api->item_set_toggle(g_api->context, g_masterItem, 0);
@@ -129,7 +129,7 @@ void onTick(void*, double dt) {
     }
     // Top centre: a bar that drains until the next effect, then each running effect with its time left in numbers and
     // a small bar that drains too. Nothing in clean recording mode.
-    if ((!g_on && !g_activeCount) || (g_api->get_state(g_api->context) & KEROSENE_STATE_CLEAN_MODE)) return;
+    if ((!g_on && !g_activeCount) || (g_api->get_state(g_api->context) & VEXMENU_STATE_CLEAN_MODE)) return;
     const float x0 = 0.38f, w = 0.24f, x1 = x0 + w;
     float y = 0.012f;
     if (g_on) {
@@ -162,17 +162,17 @@ void onTick(void*, double dt) {
 }  // namespace
 
 extern "C" {
-KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
-    out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
+VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_info(VexMenuAddonInfoV1* out) {
+    out->abi_major = VEXMENU_ADDON_ABI_MAJOR;
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "example.chaos-addon");
     snprintf(out->name, sizeof out->name, "Chaos Addon");
     snprintf(out->version, sizeof out->version, "1.0");
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
 
-KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api) {
-    if (api->size < sizeof(KeroseneApiV1) || !KEROSENE_API_HAS(api, item_set_saved)) return KEROSENE_UNSUPPORTED_ABI;
+VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_init(const VexMenuApiV1* api) {
+    if (api->size < sizeof(VexMenuApiV1) || !VEXMENU_API_HAS(api, item_set_saved)) return VEXMENU_UNSUPPORTED_ABI;
     g_api = api;
     void* c = api->context;
     // init runs again when the addon is switched back on: start from a clean state (Chaos Mod off, nothing running).
@@ -182,14 +182,14 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     g_next = g_now + g_interval;
     for (bool& b : g_enabled) b = true;
     api->register_tick(c, onTick, nullptr);
-    api->subscribe(c, KEROSENE_EVENT_EFFECTS_OFF, onEffectsOff, nullptr);
+    api->subscribe(c, VEXMENU_EVENT_EFFECTS_OFF, onEffectsOff, nullptr);
 
-    const KeroMenu page = api->menu_create(c, "Chaos Addon");
-    const KeroMenu effects = api->menu_create(c, "Chaos Effects");
+    const VexMenu page = api->menu_create(c, "Chaos Addon");
+    const VexMenu effects = api->menu_create(c, "Chaos Effects");
     const char* names[kCount];
     for (int i = 0; i < kCount; ++i) {
         names[i] = kEffects[i].name;
-        const KeroItem t = api->add_toggle(c, effects, kEffects[i].name, kEffects[i].desc, 1, onEnabled, reinterpret_cast<void*>(intptr_t(i)));
+        const VexItem t = api->add_toggle(c, effects, kEffects[i].name, kEffects[i].desc, 1, onEnabled, reinterpret_cast<void*>(intptr_t(i)));
         api->item_set_saved(c, t, 1);  // which effects are on is kept between sessions
     }
     api->add_header(c, page, "Chaos");
@@ -205,11 +205,11 @@ KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* a
     api->add_action(c, page, "Trigger Selected Effect", "Fire the effect above right now.", onTrigger, nullptr);
     api->add_action(c, page, "Trigger Random Effect", "Fire a random enabled effect right now.", onRandom, nullptr);
     api->add_action(c, page, "Stop All Effects", "Undo every running timed effect now.", onStop, nullptr);
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
 
-// Kerosene is unloading or the addon is switched off: leave the game as it was.
-KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown(void) {
+// VexMenu is unloading or the addon is switched off: leave the game as it was.
+VEXMENU_EXPORT void VEXMENU_CALL vexmenu_addon_shutdown(void) {
     if (g_api) stopAll();
     g_on = false;
     g_api = nullptr;

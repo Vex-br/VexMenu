@@ -1,22 +1,22 @@
-// Kerosene - one Kerosene per game.
+// VexMenu - one VexMenu per game.
 //
 // Issues #8 and #9 (larp, 0.8.1 and 0.9.0): one click spawned two cars inside each other, and the whole start-up
-// ran twice. ViceHook.log showed two full copies of Kerosene's state at work: the start-up lines twice in one
+// ran twice. ViceHook.log showed two full copies of VexMenu's state at work: the start-up lines twice in one
 // frame, two spawns interleaving (each logging the TLS slot search, which a single copy does once), the same
-// notification twice. One script fiber of one copy can't do that. Two copies of Kerosene's code in the game can:
-// a second .asi built from Kerosene (renamed or repackaged), ViceHook loaded twice (each loads the plugins), or a
+// notification twice. One script fiber of one copy can't do that. Two copies of VexMenu's code in the game can:
+// a second .asi built from VexMenu (renamed or repackaged), ViceHook loaded twice (each loads the plugins), or a
 // copy left behind by a hot reload.
 //
-// So every copy of Kerosene from 0.9.1 on takes part in an election held in a block of shared memory named after
+// So every copy of VexMenu from 0.9.1 on takes part in an election held in a block of shared memory named after
 // the game's process: the first copy whose UI fiber runs owns the game and runs; any other copy waits and runs
 // nothing (no settings read, no menu, no hotkeys, no features). The owner bumps a counter every frame; a waiting
 // copy that sees the counter stand still for kOwnerLostFrames of its own frames takes over (the owner's fibers are
 // gone: its plugin was unloaded or its scripts stopped). The owner gives the game back when its DLL unloads.
 //
 // Copies older than 0.9.1 (and forks of them) don't know about the election, so the owner looks for them: any
-// other plugin in the mods folder whose image carries Kerosene's own strings. Their scripts are stopped through
+// other plugin in the mods folder whose image carries VexMenu's own strings. Their scripts are stopped through
 // ViceHook (scriptUnregister) and the user is told which file it was, so they can remove it.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #ifdef _WIN32
 #include <tlhelp32.h>
@@ -26,7 +26,8 @@
 
 // Marks this build as one that takes part in the election, so the owner never stops a copy that already waits.
 // Kept in the image as a string (looked for by other copies, see foreignCopy).
-extern "C" const char kKeroseneInstanceMarker[] = "Kerosene-SingleInstance/1";
+// The marker and mapping name are shared with upstream to prevent both plugins running at once.
+extern "C" const char kVexMenuInstanceMarker[] = "Kerosene-SingleInstance/1";
 
 extern HMODULE g_module;  // main.cpp
 
@@ -122,7 +123,7 @@ bool contains(const uint8_t* lo, size_t n, const char* s) {
     return false;
 }
 
-// Does this module carry Kerosene's code? Only its initialised data sections are read (what a compiler puts
+// Does this module carry VexMenu's code? Only its initialised data sections are read (what a compiler puts
 // strings in), each only if Windows says it's readable. 0: no, 1: an older copy or a fork, 2: a copy that waits.
 int kind(uint8_t* base) {
     __try {
@@ -139,9 +140,9 @@ int kind(uint8_t* base) {
             const size_t n = std::min<size_t>(sec[i].Misc.VirtualSize, 64u << 20);
             MEMORY_BASIC_INFORMATION mi;
             if (!n || !VirtualQuery(lo, &mi, sizeof(mi)) || mi.State != MEM_COMMIT) continue;
-            prefix = prefix || contains(lo, n, "[Kerosene] ");
+            prefix = prefix || contains(lo, n, "[VexMenu] ") || contains(lo, n, "[Kerosene] ");
             spawner = spawner || contains(lo, n, "Despawn Previous");
-            marker = marker || contains(lo, n, kKeroseneInstanceMarker);
+            marker = marker || contains(lo, n, kVexMenuInstanceMarker);
         }
         if (!prefix || !spawner) return 0;
         return marker ? 2 : 1;
@@ -188,13 +189,13 @@ void scan() {
         if (inMods && k == 0) addons::found(m, path);
         if (k == 1) {
             scriptUnregister(m);
-            util::log("instance: %s at %p is another copy of Kerosene (older, or built from it): its scripts are stopped, "
+            util::log("instance: %s at %p is another copy of VexMenu (older, or built from it): its scripts are stopped, "
                       "so nothing runs twice. Keep one of the two in the mods folder.",
                       fileName(path).c_str(), me.modBaseAddr);
-            util::notify("%s is another copy of Kerosene: stopped it so nothing runs twice. Remove one of them from the mods folder.",
+            util::notify("%s is another copy of VexMenu: stopped it so nothing runs twice. Remove one of them from the mods folder.",
                          fileName(path).c_str());
         } else if (k == 2) {
-            util::log("instance: %s at %p is another copy of Kerosene (it waits, so it does nothing)", fileName(path).c_str(), me.modBaseAddr);
+            util::log("instance: %s at %p is another copy of VexMenu (it waits, so it does nothing)", fileName(path).c_str(), me.modBaseAddr);
         }
     }
     CloseHandle(snap);
@@ -228,12 +229,12 @@ bool waitForTurn() {
             const int64_t beat = g_shared->beat;
             if (beat != g_lastBeat) { g_lastBeat = beat; g_still = 0; }
             else if (++g_still >= kOwnerLostFrames && claim(cur)) {
-                util::log("instance: the Kerosene that ran this game stopped; this copy (%s) takes over", fileName(g_selfPath).c_str());
+                util::log("instance: the VexMenu that ran this game stopped; this copy (%s) takes over", fileName(g_selfPath).c_str());
                 break;
             }
             if (!told) {
                 told = true;
-                util::log("instance: another Kerosene (%s) already runs this game; this copy (%s) waits and does nothing",
+                util::log("instance: another VexMenu (%s) already runs this game; this copy (%s) waits and does nothing",
                           fileName(g_shared->ownerPath).c_str(), fileName(g_selfPath).c_str());
             }
         }

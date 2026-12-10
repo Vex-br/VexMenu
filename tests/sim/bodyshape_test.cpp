@@ -1,7 +1,7 @@
-// Kerosene - simulator test for Body Shape (bodyshape.cpp): the menu, each character's own settings and bodyshape.ini.
+// VexMenu - simulator test for Body Shape (bodyshape.cpp): the menu, each character's own settings and bodyshape.ini.
 // The game-side part (body controls, size, the pose hook) only runs in the game itself (MSVC build, game 1.0.2.1);
 // here bodyshape::simSet makes the menu act as if the game were there.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <cstdio>
 #include <string>

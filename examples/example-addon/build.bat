@@ -1,10 +1,10 @@
 @echo off
-rem Builds ExampleAddon.asi (double-click, or run it from a prompt). Then copy ExampleAddon.asi next to Kerosene.asi
-rem in the mods folder. It needs only include\kerosene_addon.h: no ViceHook SDK.
+rem Builds ExampleAddon.asi (double-click, or run it from a prompt). Then copy ExampleAddon.asi next to VexMenu.asi
+rem in the mods folder. It needs only include\vexmenu_addon.h: no ViceHook SDK.
 setlocal
 cd /d "%~dp0"
 echo %CMDCMDLINE% | findstr /I /C:"/c " >nul && set "PAUSE_AT_END=1"
-rem The compiler: from an x64 Native Tools prompt, or found with vswhere like Kerosene's own build.bat.
+rem The compiler: from an x64 Native Tools prompt, or found with vswhere like VexMenu's own build.bat.
 where cl >nul 2>&1 && goto have_cl
 set "VCVARS="
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"

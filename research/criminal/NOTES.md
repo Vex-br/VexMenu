@@ -38,7 +38,7 @@ permanent: only on a throwaway save), the score fallback 0x4FA3A918D3A62600.
 
 ## In the menu (src/criminal.cpp, Player > Criminal Profile), 2026-12-09 01:15-01:22
 Jason's list (Professional .. Psycho, no wrap, applied with Enter) and its steps checked in game. **Lock** checked in game: during a
-rampage the game moved Jason Professional -> Hardened 6 times (01:19-01:22); each time Kerosene stepped him back within ~1.5 s
+rampage the game moved Jason Professional -> Hardened 6 times (01:19-01:22); each time VexMenu stepped him back within ~1.5 s
 ("moved to Hardened while locked: back to Professional", then "is Professional after 1 step(s)").
 Lucia: read only so far (not playable yet in this save), her changes are untested.
 

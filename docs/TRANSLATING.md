@@ -1,9 +1,9 @@
-# Translating Kerosene
+# Translating VexMenu
 
 *The translation system and the Simplified Chinese translation are by [xuanwoa](https://github.com/xuanwoa)
 ([pull request #15](https://github.com/ACDevkit/Kerosene/pull/15), 0.10.0).*
 
-This guide describes how to maintain Kerosene's in-game translations. It is for human contributors and translation
+This guide describes how to maintain VexMenu's in-game translations. It is for human contributors and translation
 agents working on locale files, not for translating the game's own files or identifiers.
 
 ## Locale files
@@ -94,11 +94,11 @@ cmd /c build.bat
 The locale validator checks UTF-8, duplicate keys and format placeholders, and checks complete key coverage for
 Brazilian Portuguese. The audit lists literal UI strings missing from the English reference. Review computed strings,
 external add-on text and in-game rendering separately. The build writes
-`build/Kerosene.asi`; it does not create a release package and does not require `ViceHook.dll` to be shipped.
+`build/VexMenu.asi`; it does not create a release package and does not require `ViceHook.dll` to be shipped.
 
-For an in-game check, copy `build/Kerosene.asi` and the repository's `data/` folder as `Kerosene` into the emulator's
+For an in-game check, copy `build/VexMenu.asi` and the repository's `data/` folder as `VexMenu` into the emulator's
 mods folder next to `ViceHook.dll`. Select Simplified Chinese in the generated settings or set `language=zh-CN` in
-`Kerosene/settings.ini`, then open the menu and exercise the changed area.
+`VexMenu/settings.ini`, then open the menu and exercise the changed area.
 
 ## Review checklist
 

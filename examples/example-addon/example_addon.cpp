@@ -1,19 +1,19 @@
-// Example Addon: a small Kerosene addon with one of each kind of item, events, a changing list, its data folder and
+// Example Addon: a small VexMenu addon with one of each kind of item, events, a changing list, its data folder and
 // an added vehicle. See docs\ADDONS.md. By NaVAWU (github.com/NaVAWU), pull request #30.
-// Build with build.bat, then copy ExampleAddon.asi next to Kerosene.asi in the mods folder.
-#include "kerosene_addon.h"
+// Build with build.bat, then copy ExampleAddon.asi next to VexMenu.asi in the mods folder.
+#include "vexmenu_addon.h"
 
 #include <stdio.h>
 #include <string.h>
 
 namespace {
-const KeroseneApiV1* g_api = nullptr;
+const VexMenuApiV1* g_api = nullptr;
 double g_seconds = 0;
 bool g_counting = true;
 int g_speed = 1;
 int g_unit = 0;  // 0 seconds, 1 minutes
 char g_name[64] = "Timer";
-KeroMenu g_eventsPage = 0;
+VexMenu g_eventsPage = 0;
 char g_recent[5][96];  // the latest events, newest first
 int g_recentCount = 0;
 
@@ -34,10 +34,10 @@ void onCounterText(void*, char* out, uint32_t capacity) {
 }
 
 // Runs on the worker fiber, where a job could call natives and wait for the game.
-void job(void*) { g_api->log(g_api->context, KEROSENE_LOG_INFO, "the job ran on the worker fiber"); }
+void job(void*) { g_api->log(g_api->context, VEXMENU_LOG_INFO, "the job ran on the worker fiber"); }
 
 void onJob(void*) {
-    if (g_api->post_job(g_api->context, "Example job", job, nullptr) == KEROSENE_QUEUE_FULL)
+    if (g_api->post_job(g_api->context, "Example job", job, nullptr) == VEXMENU_QUEUE_FULL)
         g_api->notify(g_api->context, "Too many jobs waiting");
 }
 
@@ -48,13 +48,13 @@ void showRecent() {
     if (!g_recentCount) g_api->add_info(g_api->context, g_eventsPage, "Nothing yet: teleport or spawn a car.", "", nullptr, nullptr);
 }
 
-void onEvent(void*, const KeroEventV1* e) {
+void onEvent(void*, const VexEventV1* e) {
     char line[96] = "";
-    if (e->type == KEROSENE_EVENT_ENTITY_SPAWNED) snprintf(line, sizeof line, "Spawned a %s", static_cast<const KeroEntitySpawnedV1*>(e->data)->kind == KEROSENE_ENTITY_VEHICLE ? "vehicle" : "ped");
-    else if (e->type == KEROSENE_EVENT_TELEPORTED) {
-        const KeroTeleportedV1* t = static_cast<const KeroTeleportedV1*>(e->data);
+    if (e->type == VEXMENU_EVENT_ENTITY_SPAWNED) snprintf(line, sizeof line, "Spawned a %s", static_cast<const VexEntitySpawnedV1*>(e->data)->kind == VEXMENU_ENTITY_VEHICLE ? "vehicle" : "ped");
+    else if (e->type == VEXMENU_EVENT_TELEPORTED) {
+        const VexTeleportedV1* t = static_cast<const VexTeleportedV1*>(e->data);
         snprintf(line, sizeof line, "Teleported to %.0f, %.0f", t->x, t->y);
-    } else if (e->type == KEROSENE_EVENT_EFFECTS_OFF) snprintf(line, sizeof line, "Everything switched off");
+    } else if (e->type == VEXMENU_EVENT_EFFECTS_OFF) snprintf(line, sizeof line, "Everything switched off");
     else return;
     memmove(g_recent[1], g_recent[0], sizeof g_recent - sizeof g_recent[0]);
     snprintf(g_recent[0], sizeof g_recent[0], "%s", line);
@@ -62,65 +62,65 @@ void onEvent(void*, const KeroEventV1* e) {
     showRecent();
 }
 
-// Crashes this addon on purpose. Kerosene catches it; the third one inside 30 seconds switches the addon off.
+// Crashes this addon on purpose. VexMenu catches it; the third one inside 30 seconds switches the addon off.
 void onCrash(void*) { *static_cast<volatile int*>(nullptr) = 1; }
 }  // namespace
 
 extern "C" {
-KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
-    out->abi_major = KEROSENE_ADDON_ABI_MAJOR;
+VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_info(VexMenuAddonInfoV1* out) {
+    out->abi_major = VEXMENU_ADDON_ABI_MAJOR;
     out->abi_minor = 1;
     snprintf(out->id, sizeof out->id, "example.example-addon");
     snprintf(out->name, sizeof out->name, "Example Addon");
     snprintf(out->version, sizeof out->version, "1.0");
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
 
-KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_init(const KeroseneApiV1* api) {
-    if (api->size < sizeof(KeroseneApiV1)) return KEROSENE_UNSUPPORTED_ABI;
+VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_init(const VexMenuApiV1* api) {
+    if (api->size < sizeof(VexMenuApiV1)) return VEXMENU_UNSUPPORTED_ABI;
     g_api = api;
     void* c = api->context;
 
     api->register_tick(c, onTick, nullptr);
-    const KeroMenu page = api->menu_create(c, "Example Addon");
-    const KeroMenu more = api->menu_create(c, "More");
+    const VexMenu page = api->menu_create(c, "Example Addon");
+    const VexMenu more = api->menu_create(c, "More");
 
-    // Headings, a text prompt and saved values need the newer API table: check it, so the addon still loads on an older Kerosene.
-    const bool newer = KEROSENE_API_HAS(api, item_set_saved);
+    // Headings, a text prompt and saved values need the newer API table: check it, so the addon still loads on an older VexMenu.
+    const bool newer = VEXMENU_API_HAS(api, item_set_saved);
     if (newer) api->add_header(c, page, "Counter");
     api->add_action(c, page, "Say Hello", "Shows a message in the corner.", onHello, nullptr);
-    const KeroItem count = api->add_toggle(c, page, "Count", "Counts while on.", 1, onCounting, nullptr);
-    const KeroItem speed = api->add_int(c, page, "Speed", "How fast the counter runs.", 1, 1, 10, 1, "x%d", onSpeed, nullptr);
+    const VexItem count = api->add_toggle(c, page, "Count", "Counts while on.", 1, onCounting, nullptr);
+    const VexItem speed = api->add_int(c, page, "Speed", "How fast the counter runs.", 1, 1, 10, 1, "x%d", onSpeed, nullptr);
     const char* units[] = {"Seconds", "Minutes"};
-    const KeroItem unit = api->add_list(c, page, "Unit", "What the counter shows.", units, 2, 0, onUnit, nullptr);
+    const VexItem unit = api->add_list(c, page, "Unit", "What the counter shows.", units, 2, 0, onUnit, nullptr);
     api->add_info(c, page, "Counter", "The time counted.", onCounterText, nullptr);
     api->add_action(c, page, "Reset Counter", "Back to zero.", onReset, nullptr);
     if (newer) {
-        const KeroItem name = api->add_text_input(c, page, "Counter Name", "A name shown with the counter.", "Name the counter:", g_name, onName, nullptr);
-        // These keep their values between sessions: Kerosene stores them and calls the callbacks with them on the next tick.
-        const KeroItem saved[] = {count, speed, unit, name};
-        for (KeroItem h : saved) api->item_set_saved(c, h, 1);
+        const VexItem name = api->add_text_input(c, page, "Counter Name", "A name shown with the counter.", "Name the counter:", g_name, onName, nullptr);
+        // These keep their values between sessions: VexMenu stores them and calls the callbacks with them on the next tick.
+        const VexItem saved[] = {count, speed, unit, name};
+        for (VexItem h : saved) api->item_set_saved(c, h, 1);
         api->add_header(c, page, "Tools");
     }
     api->add_action(c, page, "Run a Job", "Runs a function on the worker fiber (see ViceHook.log).", onJob, nullptr);
     api->add_link(c, page, "More", "A second page.", more);
 
-    // Newer features: check the table has them, so the addon still loads on an older Kerosene.
-    if (KEROSENE_API_HAS(api, get_data_dir)) {
+    // Newer features: check the table has them, so the addon still loads on an older VexMenu.
+    if (VEXMENU_API_HAS(api, get_data_dir)) {
         g_eventsPage = api->menu_create(c, "Events");
-        api->add_link(c, page, "Events", "The latest events Kerosene told this addon about.", g_eventsPage);
+        api->add_link(c, page, "Events", "The latest events VexMenu told this addon about.", g_eventsPage);
         showRecent();
-        const uint32_t events[] = {KEROSENE_EVENT_ENTITY_SPAWNED, KEROSENE_EVENT_TELEPORTED, KEROSENE_EVENT_EFFECTS_OFF};
+        const uint32_t events[] = {VEXMENU_EVENT_ENTITY_SPAWNED, VEXMENU_EVENT_TELEPORTED, VEXMENU_EVENT_EFFECTS_OFF};
         for (uint32_t t : events) api->subscribe(c, t, onEvent, nullptr);
 
         char dir[512];
-        if (api->get_data_dir(c, dir, sizeof dir) == KEROSENE_OK) api->add_info(c, more, "Data folder", dir, nullptr, nullptr);
-        if (KEROSENE_API_HAS(api, add_data)) api->add_data(c, KEROSENE_DATA_VEHICLE, "Examples", "buffalo", 0);  // shows as "Example Addon: Examples"
+        if (api->get_data_dir(c, dir, sizeof dir) == VEXMENU_OK) api->add_info(c, more, "Data folder", dir, nullptr, nullptr);
+        if (VEXMENU_API_HAS(api, add_data)) api->add_data(c, VEXMENU_DATA_VEHICLE, "Examples", "buffalo", 0);  // shows as "Example Addon: Examples"
     }
 
     api->add_action(c, more, "Crash This Addon", "Tests the fault guard: three crashes in 30 seconds switch the addon off.", onCrash, nullptr);
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
 
-KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown(void) { g_api = nullptr; }
+VEXMENU_EXPORT void VEXMENU_CALL vexmenu_addon_shutdown(void) { g_api = nullptr; }
 }

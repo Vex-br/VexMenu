@@ -1,4 +1,4 @@
-"""Check CHANGELOG.md's newest release before it ships, the way the website reads it (kerosene.gg/changelog).
+"""Check CHANGELOG.md's newest release before it ships, using the release-summary format.
 
 The website shows each release collapsed: its headline (the bold sentence the release starts with) and one line per
 bullet under Added (or Fixed / Changed when there's nothing added), taken from the bullet's bold lead. A bullet without

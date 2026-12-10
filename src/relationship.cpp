@@ -1,4 +1,4 @@
-// Kerosene - Relationship (0.10.1, Gamen0ut, pull request #57): Jason and Lucia's relationship, set from the menu
+// VexMenu - Relationship (0.10.1, Gamen0ut, pull request #57): Jason and Lucia's relationship, set from the menu
 // (0 to 100), with a Lock.
 //
 // The game keeps the relationship as a value from 0 to 100 (read with 0x90E741FD01D39097) and sets it with
@@ -12,7 +12,7 @@
 // allowing 22..69, 70, 24, 0 and 100 each read back exactly, with grades 2, 1, 0, 3. research/relationship/NOTES.md.
 // The memory writes need the MSVC build (SEH); elsewhere (the simulator) the page shows the value and changes nothing.
 // UI fiber (relation::tick from the main loop, menu callbacks).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <cmath>
 #include <cstring>
@@ -47,7 +47,7 @@ bool peek(uintptr_t a, void* out, size_t n) {
 
 // The relationship object, or 0 when this isn't the known build or its fields don't look like the relationship's.
 uintptr_t object(Fields* f = nullptr) {
-    if (getGameVersion() != KEROSENE_GAME_BUILD || !getGameBase()) return 0;
+    if (getGameVersion() != VEXMENU_GAME_BUILD || !getGameBase()) return 0;
     uintptr_t obj = 0;
     if (!peek(reinterpret_cast<uintptr_t>(getGameBase()) + kObjectPtr, &obj, sizeof obj) || obj < 0x10000) return 0;
     Fields v;
@@ -132,7 +132,7 @@ bool apply(int points, bool quiet) {
 }  // namespace
 
 bool supported() {
-    static const bool ok = kCanWrite && getGameVersion() == KEROSENE_GAME_BUILD && game::nativeOk(kSet) &&
+    static const bool ok = kCanWrite && getGameVersion() == VEXMENU_GAME_BUILD && game::nativeOk(kSet) &&
                            game::nativeOk(kGrade) && game::nativeOk(kGet);
     return ok;
 }

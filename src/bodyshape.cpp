@@ -1,8 +1,8 @@
-// Kerosene - Body Shape (0.10.0, Wardrobe > Body Shape): Jason's and Lucia's body sliders, body size, face shape,
+// VexMenu - Body Shape (0.10.0, Wardrobe > Body Shape): Jason's and Lucia's body sliders, body size, face shape,
 // clothes fit and bounce.
 //
 // Credits. How all of this is done comes from the Modmee Character Editor by Modmee
-// (github.com/Modmee/modmee-character-editor, GPL-3.0-or-later), used with its author's permission; Kerosene's code here
+// (github.com/Modmee/modmee-character-editor, GPL-3.0-or-later), used with its author's permission; VexMenu's code here
 // is its own, written from that method. Modmee is built on the research and data of KLVS and Z-ROX (GPL-3.0-or-later),
 // whose notice asks every work made from it to credit "KLVS and Z-ROX": the body-control store chain, the setter and
 // the bone look-up are theirs. The game's own names of its body controls come from SixNG by holdmysocks, the library
@@ -23,7 +23,7 @@
 //   are held every frame. Never below the character's own size (Lucia 0.942).
 //   Pose hook. The game poses a skeleton from an animation frame in one routine (0x04DA5740, three register
 //   arguments, no stack arguments). Its first 19 bytes (eight pushes and a sub rsp) are replaced by a jump to a small
-//   stub that runs them, the rest of the routine, then calls Kerosene with the skeleton. The stub lives in its own page
+//   stub that runs them, the rest of the routine, then calls VexMenu with the skeleton. The stub lives in its own page
 //   that is never freed, so a game thread can never fall into freed memory; an Insert reload or Unload only clears the
 //   callback (and waits until no thread is inside it). The code is written while every other thread is suspended and
 //   none is inside those bytes. In the callback, bone offsets go on top of the game's own pose, and the skeleton's
@@ -45,8 +45,8 @@
 //     changed is left alone, and only what needs it is switched off;
 //   - every read and write of game memory and every game call is under SEH; a fault switches that part off for the
 //     session and says so;
-//   - nothing is written while every slider is at its start; Unload Kerosene puts the character's own body back.
-#include "kerosene.h"
+//   - nothing is written while every slider is at its start; Unload VexMenu puts the character's own body back.
+#include "vexmenu.h"
 
 #include <atomic>
 #include <cstring>
@@ -235,7 +235,7 @@ const BounceCtl kBounce[] = {
 const char* const kBounceBone[2][2] = {{"sec_l_full_breast", "sec_r_full_breast"}, {"bm_l_butt", "bm_r_butt"}};
 
 // ============================================================================================
-//  Each character's choices (Kerosene\bodyshape.ini)
+//  Each character's choices (VexMenu\bodyshape.ini)
 // ============================================================================================
 enum Who { JASON = 0, LUCIA = 1 };
 constexpr uint32_t kJasonHash = 0x072B3FF4u, kLuciaHash = 0xD058819Fu;
@@ -303,7 +303,7 @@ void save() {
         if (s.own > 0) ini.set(p + "own_size", num(s.own));
         for (const auto& b : s.base) { char k[16]; snprintf(k, sizeof k, "%08X", b.first); ini.set(p + "base." + k, num(b.second)); }
     }
-    if (!ini.save(iniPath(), "# Kerosene Body Shape (Wardrobe > Body Shape): what you set for Jason and Lucia.\n"
+    if (!ini.save(iniPath(), "# VexMenu Body Shape (Wardrobe > Body Shape): what you set for Jason and Lucia.\n"
                              "# base.* are the character's own body values, read before anything was changed: delete this file to start over.\n"))
         util::log("bodyshape: could not write bodyshape.ini");
 }
@@ -392,7 +392,7 @@ bool check() {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    if (stamp != VEXMENU_GAME_BUILD || size != kImageSize) {
         g_why = "needs game build 1.0.2.1";
         return false;
     }
@@ -527,9 +527,9 @@ struct Hook {
 };
 struct HookSite { const char* what; const char* env; uint64_t magic; const Sig* sig; Hook* h; };
 HookSite g_sites[3] = {
-    {"pose", "KEROSENE_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
-    {"copy job", "KEROSENE_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
-    {"pose job", "KEROSENE_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
+    {"pose", "VEXMENU_POSE_HOOK", kPoseMagic, &kPoseRoutine, nullptr},
+    {"copy job", "VEXMENU_COPY_HOOK", kCopyMagic, &kCopyRoutine, nullptr},
+    {"pose job", "VEXMENU_POSEJOB_HOOK", kPoseJobMagic, &kPoseJobRoutine, nullptr},
 };
 enum { H_POSE, H_COPY, H_POSEJOB };
 
@@ -615,7 +615,7 @@ int patchCode(uintptr_t target, const uint8_t* bytes, size_t n, size_t guard) {
     }
     return result == 1 ? count : result;
 }
-// A stub put in place by an earlier Kerosene in this game (before an Insert reload): found by its address, kept in
+// A stub put in place by an earlier VexMenu in this game (before an Insert reload): found by its address, kept in
 // the process environment.
 Hook* findHook(const HookSite& s) {
     char v[40] = {};
@@ -1962,7 +1962,7 @@ int buildMenu() {
     };
     ui::get(g_root).rebuild = [](ui::Menu& m) {
         m.info("Character", "Body Shape changes the story character you play, Jason or Lucia, each with their own settings (kept in "
-                            "Kerosene\\bodyshape.ini and put back every time you play them).", [] { return status(); });
+                            "VexMenu\\bodyshape.ini and put back every time you play them).", [] { return status(); });
         if (!header(m)) return;
         Shape& s = cur();
         g_macro[0] = avgOf(s, 1);

@@ -1,4 +1,4 @@
-// Kerosene - shared declarations for modules that still use the hook directly (core.h + the hook + game).
+// VexMenu - shared declarations for modules that still use the hook directly (core.h + the hook + game).
 //
 // Layout
 //   util.cpp       strings, hashing (joaat, 64-bit model keys), paths, ini files, logging, notifications
@@ -31,7 +31,7 @@
 
 #include "core.h"
 #include "natives.h"  // ViceHook SDK: includes main.h, types.h, nativecaller.h
-#include "../include/kerosene_addon.h"
+#include "../include/vexmenu_addon.h"
 
 // Between the hook's types and the engine's: the same bytes, so a straight copy.
 static_assert(sizeof(engine::Handle) == sizeof(Entity), "engine::Handle mirrors the hook's entity reference");
@@ -92,10 +92,10 @@ uint32_t originalCharacter();                 // its persistent-character hash w
 void transformTick(double now);               // UI fiber, every frame: visibility, hidden original, death
 
 bool deleteEntity(Entity& e);                 // mission entity + DELETE_*; true if it is gone
-bool spawnedByKerosene(const Entity& e);      // made by createPed / createVehicle this session (World's Clear Area clears these)
+bool spawnedByVexMenu(const Entity& e);      // made by createPed / createVehicle this session (World's Clear Area clears these)
 bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out);  // worker fiber only (waits)
 bool createPed(uint64_t key, Vector3 pos, float heading, Ped* out);          // worker fiber only (waits)
-bool createHelperPed(uint64_t key, Vector3 pos, float heading, Ped* out);    // the same, addons not told (a ped Kerosene uses and deletes)
+bool createHelperPed(uint64_t key, Vector3 pos, float heading, Ped* out);    // the same, addons not told (a ped VexMenu uses and deletes)
 bool groundZ(Vector3 at, float* z);
 Entity aimedEntity();                          // what the player is free-aiming at
 void trackAim(double now);                     // every frame: remembers the last live ped you aimed at
@@ -156,7 +156,7 @@ void reset();
 namespace wallet {
 enum class Result { Ok, Unsupported, NoPlayer, NotReady, NoCashItem, Invalid, AtLimit, Faulted, NoOwnWallet, Refused, Unconfirmed };
 enum class Bucket { Wallet, Bank, Stash };  // the game's three money containers; BuckMe is one of Bank / Stash (research\cash\NOTES.md)
-constexpr int64_t kBuckMeCap = 999999999;  // the most Kerosene puts in BuckMe (VISE's cap; the game's own account limits only apply to deposits)
+constexpr int64_t kBuckMeCap = 999999999;  // the most VexMenu puts in BuckMe (VISE's cap; the game's own account limits only apply to deposits)
 constexpr int64_t kWalletCap = 20000;       // pocket cash is capped by the game at $20,000 per character; above it, shops reject purchases
 const char* text(Result r);
 bool supported(std::string* why = nullptr);
@@ -206,7 +206,7 @@ std::string encode(const Setup& s);                 // vehicles.txt's 4th column
 Setup decode(const std::string& text);
 }  // namespace vpresets
 // No trackers on spawned vehicles (trackers.cpp, 0.9.2): a tracker is a part from the car's factory preset. Every
-// vehicle Kerosene makes is watched: the tracker is taken off with the game's own remove-part native and checked; a
+// vehicle VexMenu makes is watched: the tracker is taken off with the game's own remove-part native and checked; a
 // plain spawn that keeps it is put on one of its model's tracker-free presets. Non-blocking: UI fiber (vehicles::tick).
 namespace vtrackers {
 struct Look { bool known = false, fromItems = false; uint32_t item = 0; };  // known: the slot could be read (or a tracker was seen); item: 0 none
@@ -406,9 +406,9 @@ std::string testPedOutfitValue(const Ped& p, int slot);  // outfit slot `slot` a
 void testSelfWearOutfit(int slot);                        // Wear Outfit on you, from the Wardrobe as a model
 void testPedWearOutfit(const Ped& p, int slot);
 void testDressLikeMe(const Ped& p);
-int testPedState(const Ped& p, int what);  // 0 saved pieces (-1 none), 1 pieces Kerosene put on, 2 peds with state
+int testPedState(const Ped& p, int what);  // 0 saved pieces (-1 none), 1 pieces VexMenu put on, 2 peds with state
 void testPedLook(const Ped& p, int index);  // Character Looks: look `index` of its model on the ped (posts the job)
-// Saved NPCs (Peds, 0.10.1): people saved with their model and exact outfit, the Outfits way, in Kerosene\saved_npcs.ini.
+// Saved NPCs (Peds, 0.10.1): people saved with their model and exact outfit, the Outfits way, in VexMenu\saved_npcs.ini.
 constexpr int kSavedNpcs = 20;
 bool saveNpc(const Ped& p, int slot, std::string* what);  // worker fiber (waits); slot 1..20; what: who and what was saved, or why not
 uint64_t savedNpcModel(int slot);                          // 0: the slot is empty
@@ -420,7 +420,7 @@ bool clearSavedNpc(int slot);                              // empties the slot (
 void wearCharacterLook(const Ped& p, int index);  // worker fiber: look `index` of p's model on p (Character Looks)
 void becomeInLook(uint64_t model, int index);     // worker fiber: you become `model`, in its look `index`
 void becomeCopyOf(const Ped p);                            // worker fiber: you become a copy of p (its model and outfit); p stays
-int testPedLastLook(const Ped& p);          // the look Kerosene last put on it (-1 none since)
+int testPedLastLook(const Ped& p);          // the look VexMenu last put on it (-1 none since)
 std::string testStoryOutfit();                         // what Save Current As Outfit saves for Jason / Lucia
 void testApplyStoryList(const std::string& list);      // Wear Outfit with that list (posts the job)
 }
@@ -483,7 +483,7 @@ namespace bodyshape {
 int buildMenu();                       // the Body Shape page (linked from the Wardrobe)
 bool supported(std::string* why = nullptr);
 void tick(double now);                 // UI fiber, every frame: holds what is set (nothing when nothing is)
-void off();                            // Unload Kerosene: the character's own body back, settings saved
+void off();                            // Unload VexMenu: the character's own body back, settings saved
 void shutdown(bool processExit);       // DllMain detach: our pose callbacks off (no game calls; waits unless the game is exiting)
 void simSet(bool on, int who);         // the simulator only: the menu acts as if the game were there (who 0 Jason, 1 Lucia)
 }  // namespace bodyshape
@@ -501,14 +501,14 @@ Result wear(const Ped& p, int index, std::string* why = nullptr);  // worker fib
 // The looks of p's model whose files are in now (worn by a ped near you, or put on lately): the ones worth trying first.
 bool loaded(const Ped& p, std::vector<int>* indices, std::string* why = nullptr);
 }  // namespace looks
-// One Kerosene per game (instance.cpp): copies of Kerosene in the same game elect one that runs; the others wait.
+// One VexMenu per game (instance.cpp): copies of VexMenu in the same game elect one that runs; the others wait.
 // Addons (addons.cpp, 0.10.0, pull request #30 by NaVAWU): other plugins that add pages to the menu through
-// include\kerosene_addon.h.
+// include\vexmenu_addon.h.
 namespace addons {
 struct Module {
-    KeroseneAddonInfoFn info;
-    KeroseneAddonInitFn init;
-    KeroseneAddonShutdownFn shutdown;  // may be null
+    VexMenuAddonInfoFn info;
+    VexMenuAddonInitFn init;
+    VexMenuAddonShutdownFn shutdown;  // may be null
     uint64_t base;                     // module base address: one addon per module
     std::string file;
 };
@@ -517,14 +517,14 @@ bool load(const Module& m);              // UI fiber: info, then init; false if 
 void tick(double now, float dt);         // UI fiber, every frame: the addons' tick functions
 void reap(const std::vector<uint64_t>& present);  // addons whose module is no longer loaded are switched off
 #ifdef _WIN32
-void found(HMODULE m, const std::wstring& path);  // the module scan: loads m if it exports kerosene_addon_init
+void found(HMODULE m, const std::wstring& path);  // the module scan: loads m if it exports vexmenu_addon_init
 #endif
-void shutdown();                         // Kerosene is unloading: call every addon's shutdown
-void entitySpawned(int kind, uint64_t model, const Entity& e);  // a ped (KEROSENE_ENTITY_PED) or vehicle Kerosene created; any fiber
+void shutdown();                         // VexMenu is unloading: call every addon's shutdown
+void entitySpawned(int kind, uint64_t model, const Entity& e);  // a ped (VEXMENU_ENTITY_PED) or vehicle VexMenu created; any fiber
 void playerModelChanged(uint64_t from, uint64_t to);          // any fiber
 std::vector<std::string> dataLines(int kind);                  // lines of active addons: 0 vehicles, 1 peds, 2 scenarios, 3 locations
 std::vector<std::pair<std::string, std::string>> themeSources();  // active addons: {id, name}
-void event(uint32_t type);                                       // an event without data (KEROSENE_EVENT_*); any fiber
+void event(uint32_t type);                                       // an event without data (VEXMENU_EVENT_*); any fiber
 void teleported(Vector3 at, bool water);                         // any fiber
 void readSettings(const util::Ini& ini);   // settings.ini: addons_enabled, addon_job_cap, addon_disabled
 void writeSettings(util::Ini& ini);
@@ -537,7 +537,7 @@ void rescan();               // UI fiber: look for new plugins now
 void release();              // DllMain detach: give the game back
 std::string status();        // Diagnostics
 }  // namespace instance
-// Entity creation: Kerosene's own path (finds the game's TLS slot itself), then ViceHook's spawn* as fallback.
+// Entity creation: VexMenu's own path (finds the game's TLS slot itself), then ViceHook's spawn* as fallback.
 namespace vspawn {
 bool vehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out, std::string* why);
 bool ped(uint64_t key, Vector3 pos, float heading, Ped* out, std::string* why);

@@ -1,4 +1,4 @@
-// Kerosene - vehicle presets: police, taxi and news versions, and the factory presets (0.9.2).
+// VexMenu - vehicle presets: police, taxi and news versions, and the factory presets (0.9.2).
 //
 // In GTA VI a police Lowline isn't a model of its own: it's model `lowline` on its police mod kit (0x5542604E, the
 // plain one is 0xA547B790), with a lightbar, sirens, push bar, police rims and livery. The game builds it from a
@@ -21,7 +21,7 @@
 // has D4F4F125 9ECDD611 D055CA61 240DEA09, after 0x526BC3A0 9ECDD611 D055CA61 240DEA09 A47C7007). applyKeepingBody puts
 // the parts it took off back on with the game's own add routine (vmods::addPart). The tracker-free fallback never
 // picks one of these for a plain car (trackers.cpp).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 

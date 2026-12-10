@@ -1,5 +1,5 @@
 @echo off
-rem Kerosene research (0.9.2), step 2: the whole vehicle metadata archive (every vehicleinfo, the recipe, livery and
+rem VexMenu research (0.9.2), step 2: the whole vehicle metadata archive (every vehicleinfo, the recipe, livery and
 rem parts tables), decoded raw and as XML, into research\vehicles\meta. Read only on the game folder. Takes a minute.
 setlocal
 set "GAME=C:\Games\GTA6.Xbox.v1.0.2.1"

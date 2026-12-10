@@ -1,4 +1,4 @@
-// Kerosene - Peds: spawn any ped beside you, or become one. Story characters. Outfits.
+// VexMenu - Peds: spawn any ped beside you, or become one. Story characters. Outfits.
 //
 // The spawner and the model changer share the ped list (peds.txt, every category). Spawning uses the same
 // creation path as bodyguards (game::createPed). Clothing for Jason and Lucia is the Wardrobe.
@@ -14,7 +14,7 @@
 //
 // Translations (0.10.0): ped, character and category names in the selected language, by xuanwoa (github.com/xuanwoa,
 // pull request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 
@@ -260,7 +260,7 @@ void buildSavedNpcs() {
                 .right([i] { spawnSavedNpc(i); }, "Spawn")
                 .val([i] { return util::fmt("Slot %d", i); });
         }
-        m.info("Slots Used", "Saved NPCs are kept between game sessions (Kerosene\\saved_npcs.ini).",
+        m.info("Slots Used", "Saved NPCs are kept between game sessions (VexMenu\\saved_npcs.ini).",
                [used] { return util::fmt("%d / %d", used, wardrobe::kSavedNpcs); });
     };
     ui::get(g_npcPage).rebuild = [](ui::Menu& m) {
@@ -289,7 +289,7 @@ void buildSavedNpcs() {
 
 // ---- Saved Character Looks (0.10.1, from woxa99's pull request #20): starred looks of any model ---------------------
 // Right on a look in Character Looks (the Clothing pages and the Wardrobe while you're a model) stars it: its model and
-// look number, in Kerosene\saved_character_looks.ini (150 at most). Each one opens its own page: spawn it, become it, unstar.
+// look number, in VexMenu\saved_character_looks.ini (150 at most). Each one opens its own page: spawn it, become it, unstar.
 constexpr int kMaxSavedLooks = 150;
 struct SavedLook {
     uint64_t model = 0;
@@ -324,7 +324,7 @@ void readSavedLooks() {
 bool writeSavedLooks(const std::vector<SavedLook>& looks) {
     util::Ini ini;
     for (const SavedLook& l : looks) ini.set(util::fmt("%016llX.%d", (unsigned long long)l.model, l.index), "1");
-    return ini.save(savedLooksPath(), "# Kerosene saved character looks (Peds > Saved Character Looks): <model key>.<look> = 1\n");
+    return ini.save(savedLooksPath(), "# VexMenu saved character looks (Peds > Saved Character Looks): <model key>.<look> = 1\n");
 }
 
 void spawnInLook(const SavedLook l) {
@@ -347,7 +347,7 @@ void buildSavedLooks() {
                 .right([l] { spawnInLook(l); }, "Spawn")
                 .exp();
         }
-        m.info("Saved", "Starred looks are kept between game sessions (Kerosene\\saved_character_looks.ini).",
+        m.info("Saved", "Starred looks are kept between game sessions (VexMenu\\saved_character_looks.ini).",
                [] { return util::fmt("%zu / %d", g_savedLooks.size(), kMaxSavedLooks); });
     };
     ui::get(g_lookPage).rebuild = [](ui::Menu& m) {

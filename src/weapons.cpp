@@ -1,4 +1,4 @@
-// Kerosene - Weapons.
+// VexMenu - Weapons.
 //
 // What GTA VI 1.0.2.1 offers, and what is used here (each checked in game unless marked EXP):
 //  * Names: the game's own English weapon text table (data.rpf, 8756a159d58e61f7) is keyed by the weapon
@@ -25,7 +25,7 @@
 //
 // Translations (0.10.0): weapon and category names in the selected language, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include "weapons_default.inc"
 
@@ -431,7 +431,7 @@ Loadout preset(size_t i) {
     return lo;
 }
 
-// Your loadouts: Kerosene\loadouts.txt, "name|HASH,HASH,...".
+// Your loadouts: VexMenu\loadouts.txt, "name|HASH,HASH,...".
 std::vector<Loadout> g_saved;
 bool g_savedLoaded = false;
 int g_savedSel = -1;
@@ -452,7 +452,7 @@ void loadSaved() {
     }
 }
 void saveSaved() {
-    std::string out = "# Kerosene loadouts: name|weapon hashes (hex), any order. Edit freely while the game is closed.\n";
+    std::string out = "# VexMenu loadouts: name|weapon hashes (hex), any order. Edit freely while the game is closed.\n";
     for (const Loadout& lo : g_saved) {
         out += lo.name + "|";
         for (size_t i = 0; i < lo.weapons.size(); ++i) out += util::fmt("%s%08X", i ? "," : "", lo.weapons[i]);
@@ -520,7 +520,7 @@ void buildLoadoutMenus() {
         m.link("Build a Loadout", g_builderMenu,
                "Pick each place yourself: 2 long guns, 2 handguns, a melee weapon and a throwable. Starts from what you carry.",
                [] { setSlots(current(game::me(), "").weapons); });
-        m.action("Save What I Carry...", "Keep your current weapons as a loadout of your own (Kerosene\\loadouts.txt).", [] {
+        m.action("Save What I Carry...", "Keep your current weapons as a loadout of your own (VexMenu\\loadouts.txt).", [] {
             ui::textInput("Name this loadout:", util::fmt("Loadout %zu", g_saved.size() + 1), [](const std::string& s) {
                 Loadout lo = current(game::me(), cleanName(s, util::fmt("Loadout %zu", g_saved.size() + 1)));
                 if (lo.weapons.empty()) return util::notify("You aren't carrying any weapons to save");

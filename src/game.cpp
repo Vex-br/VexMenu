@@ -1,4 +1,4 @@
-// Kerosene - the game layer. Everything that touches natives in a non-obvious way lives here.
+// VexMenu - the game layer. Everything that touches natives in a non-obvious way lives here.
 //
 // Facts this file relies on (sources in README "Research notes"):
 //  * Entities are 16-byte script references (two cells); "all zero" means none.
@@ -8,7 +8,7 @@
 //    by comparing the gameplay camera's rotation with the direction from the camera to the player.
 //  * Every native call is guarded by ViceHook (a fault is caught and returns zeros), so probing a native
 //    whose layout is unknown cannot crash the game, but results are always validated before use.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 namespace game {
 
@@ -120,7 +120,7 @@ static void saveOriginal() {
     ini.set("original_char", g_original.valid() ? util::fmt("%08X", g_originalChar) : "");
     ini.seti("original_borrowed", g_original.valid() && g_borrowedNpc ? 1 : 0);
     ini.set("original_session", g_original.valid() ? util::gameSessionId() : "");
-    ini.save(util::dataDir() + L"state.ini", "# Kerosene runtime state (used to recover after a hot reload)\n");
+    ini.save(util::dataDir() + L"state.ini", "# VexMenu runtime state (used to recover after a hot reload)\n");
 }
 static void loadOriginal() {
     static bool done = false;
@@ -180,7 +180,7 @@ static void hide(const Ped& p, bool h) {
 static void show(const Entity& e) {
     if (e.valid()) ENTITY::SET_ENTITY_VISIBLE(e, TRUE);
 }
-// `fresh`: the first flag of CHANGE_PLAYER_PED. TRUE for a ped Kerosene made (or your story character after one); FALSE
+// `fresh`: the first flag of CHANGE_PLAYER_PED. TRUE for a ped VexMenu made (or your story character after one); FALSE
 // moving into or out of an NPC that was already in the world, so it keeps its own outfit and equipment (woxa99, #20).
 static bool takeControl(const Ped& p, BOOL fresh = TRUE) {
     vh::invoke<uint64_t>(kChangePlayerPed, player(), p, fresh, FALSE, FALSE);
@@ -215,7 +215,7 @@ static void releaseBorrowed(const Ped& p) {
     if (st.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE); }
     if (st.invisible) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     if (st.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
-    if (!spawnedByKerosene(p)) {  // a ped you spawned stays a mission entity, so it doesn't vanish
+    if (!spawnedByVexMenu(p)) {  // a ped you spawned stays a mission entity, so it doesn't vanish
         Entity ref = p;
         ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&ref));
     }
@@ -389,9 +389,9 @@ const char* npcRefused(const Ped& p) {
     if (pc.valid() && PERSCHAR::VI_GET_PERSCHAR_CHARACTER_HASH(pc)) return "Story characters can't be taken over";
     if (PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) return "That ped is in a vehicle";
     // Only the street's own population (types 1-5, GTA V's random kinds: permanent, parked, patrol, scenario, ambient) or
-    // what Kerosene spawned. The rest belongs to a scene the game runs: taking the prison prologue's inmates (type 8) crashed
+    // what VexMenu spawned. The rest belongs to a scene the game runs: taking the prison prologue's inmates (type 8) crashed
     // the game seconds later, twice (2026-12-09); 7 is GTA V's mission cast. Copy Nearest NPC becomes a copy of them instead.
-    if (!spawnedByKerosene(p)) {
+    if (!spawnedByVexMenu(p)) {
         const uint32_t pop = ENTITY::GET_ENTITY_POPULATION_TYPE(p);
         if (pop < 1 || pop > 5) {
             util::log("play as npc: %llX:%llX refused, population type %u", (unsigned long long)p.a, (unsigned long long)p.b, pop);
@@ -614,7 +614,7 @@ bool deleteEntity(Entity& e) {
 }
 
 // ---- creation ---------------------------------------------------------------------------------------
-// What Kerosene made, so World's Clear Area can tell it from the game's own mission entities (Kerosene makes its
+// What VexMenu made, so World's Clear Area can tell it from the game's own mission entities (VexMenu makes its
 // spawns mission entities too, so they don't despawn). Pruned of what no longer exists as it grows.
 static std::vector<Entity> g_ours;
 static void remember(const Entity& e) {
@@ -622,7 +622,7 @@ static void remember(const Entity& e) {
         g_ours.erase(std::remove_if(g_ours.begin(), g_ours.end(), [](const Entity& o) { return !exists(o); }), g_ours.end());
     if (g_ours.size() < 512) g_ours.push_back(e);
 }
-bool spawnedByKerosene(const Entity& e) {
+bool spawnedByVexMenu(const Entity& e) {
     for (const Entity& o : g_ours)
         if (o == e) return true;
     return false;
@@ -636,10 +636,10 @@ bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out) {
     }
     show(*out);
     remember(*out);
-    addons::entitySpawned(KEROSENE_ENTITY_VEHICLE, key, *out);
+    addons::entitySpawned(VEXMENU_ENTITY_VEHICLE, key, *out);
     return true;
 }
-// A ped Kerosene only uses for a moment and deletes again (Saved NPCs tries looks on one): addons hear nothing of it.
+// A ped VexMenu only uses for a moment and deletes again (Saved NPCs tries looks on one): addons hear nothing of it.
 bool createHelperPed(uint64_t key, Vector3 pos, float heading, Ped* out) {
     QuietSpawn quiet;
     return createPed(key, pos, heading, out);
@@ -654,7 +654,7 @@ bool createPed(uint64_t key, Vector3 pos, float heading, Ped* out) {
     }
     show(*out);
     remember(*out);
-    if (!g_quietSpawns) addons::entitySpawned(KEROSENE_ENTITY_PED, key, *out);
+    if (!g_quietSpawns) addons::entitySpawned(VEXMENU_ENTITY_PED, key, *out);
     return true;
 }
 

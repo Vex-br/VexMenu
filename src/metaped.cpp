@@ -1,4 +1,4 @@
-// Kerosene - clothes off the ped you control, through the game's own MetaPed code (0.9.2, GitHub issue #13).
+// VexMenu - clothes off the ped you control, through the game's own MetaPed code (0.9.2, GitHub issue #13).
 //
 // Why the wardrobe's Take Off Everything did nothing: it cleared the inventory's worn flags and then respawned the
 // character (rebuildStoryCharacter), and the respawn dressed it again from its outfit: the clothes were back about a
@@ -39,15 +39,15 @@
 //   _0xD91AA37E72B91618 (Ped, item) is the script command that takes an item off (0x019E50C0, by the item's hash).
 // Not used: 0x02F800E0 itself. When the piece isn't loaded yet it queues its own completion, which holds on to the
 // ped; nvianin hit a crash (0x04FAF65F) when that ped was streamed out first. Here nothing is left waiting inside
-// the game: Kerosene waits, then equips through the script command, which finds the ped again or does nothing.
+// the game: VexMenu waits, then equips through the script command, which finds the ped again or does nothing.
 //
 // What a ped wears, piece by piece (0.10.0): each component's definition holds its item hash at +0x50 (category +0x54);
 // the game's own RemoveMetaPedItem (0x019E50C0 (ecs handle, item, 0) -> 0x039989B0 -> 0x027A9BC0) finds pieces by it.
 // Next to the definition (entry +8) is the record the game copies out when a piece is removed, which holds the
-// piece's 12-byte key; Kerosene only takes a key from it after checking it (the piece's item at +0, 0xFF at +11), so
+// piece's 12-byte key; VexMenu only takes a key from it after checking it (the piece's item at +0, 0xFF at +11), so
 // an outfit can be saved and put back exactly, NPC pieces from the game's own packs included. Key byte 8 is
 // (gender << 4) | 1 (0x01A67930), byte 9 gets 0x04 from 0x007A0E70, byte 10 the LOD mask.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 #include <cstring>
@@ -260,7 +260,7 @@ bool check() {
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) { g_why = "game image unreadable"; return false; }
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
     memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
+    if (stamp != VEXMENU_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
     if (!same(kResolveRva, kResolveSig, sizeof kResolveSig) || !same(kMetaRva, kMetaSig, sizeof kMetaSig) ||
         !same(kRemoveRva, kRemoveSig, sizeof kRemoveSig)) {
         g_why = "the game's MetaPed routines aren't where 1.0.2.1 has them";

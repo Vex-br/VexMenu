@@ -1,7 +1,7 @@
-// Kerosene - entry point. Two script fibers: the UI fiber (input, menu, per-frame features, HUD) never
-// waits; the worker fiber (jobs.cpp) runs anything that has to wait for the game. Only one copy of Kerosene runs a
+// VexMenu - entry point. Two script fibers: the UI fiber (input, menu, per-frame features, HUD) never
+// waits; the worker fiber (jobs.cpp) runs anything that has to wait for the game. Only one copy of VexMenu runs a
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 HMODULE g_module = nullptr;
 bool g_unloaded = false;
@@ -47,7 +47,7 @@ void buildMenus() {
         .link("Visuals", visualsM, "ESP for peds and vehicles, waypoint marker, crosshair, radar, info panel, hide from capture.")
         .link("Time & Weather", timeM, "Slow motion, time-of-day scrubber, weather.")
         .link("Mission", mission, "Force a mission fail.")
-        .link("Addons", addonsM, "Pages added by other plugins that use Kerosene's addon API.")
+        .link("Addons", addonsM, "Pages added by other plugins that use VexMenu's addon API.")
         .link("Menu Settings", settingsM, "Position, colours, hotkeys, clean recording mode, diagnostics.");
 }
 
@@ -59,7 +59,7 @@ void uiMain() {
         return;
     }
     started = true;
-    instance::waitForTurn();  // another copy of Kerosene may already run this game: then nothing below runs
+    instance::waitForTurn();  // another copy of VexMenu may already run this game: then nothing below runs
     srand(GetTickCount());
     settingsm::load();
     speedometer::load();
@@ -72,12 +72,12 @@ void uiMain() {
     // One log line for the start (the notification says the same, so it isn't logged a second time).
     const uint32_t ver = getGameVersion();
     const std::string key = ui::keyName(ui::hotkey(ui::Hotkey::Menu));
-    util::log("v%s ready (game %u, ViceHook %06X, %s): %s opens the menu", KEROSENE_VERSION_STRING, ver, getHookVersion(),
+    util::log("v%s ready (game %u, ViceHook %06X, %s): %s opens the menu", VEXMENU_VERSION_STRING, ver, getHookVersion(),
               ui::layerName(), key.c_str());
-    if (ver != KEROSENE_GAME_BUILD)
-        util::toast("Kerosene v%s: untested game build %u (made for %s)", KEROSENE_VERSION_STRING, ver, KEROSENE_GAME_BUILD_STR);
+    if (ver != VEXMENU_GAME_BUILD)
+        util::toast("VexMenu v%s: untested game build %u (made for %s)", VEXMENU_VERSION_STRING, ver, VEXMENU_GAME_BUILD_STR);
     else
-        util::toast("Kerosene v%s ready: %s opens the menu (pad: RB + d-pad left)", KEROSENE_VERSION_STRING, key.c_str());
+        util::toast("VexMenu v%s ready: %s opens the menu (pad: RB + d-pad left)", VEXMENU_VERSION_STRING, key.c_str());
 
     bool recovered = false;
     double last = util::now();

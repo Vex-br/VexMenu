@@ -1,11 +1,11 @@
 @echo off
-rem Builds ChaosAddon.asi (double-click, or run it from a prompt). Then copy ChaosAddon.asi next to Kerosene.asi in
+rem Builds ChaosAddon.asi (double-click, or run it from a prompt). Then copy ChaosAddon.asi next to VexMenu.asi in
 rem the mods folder. It uses the ViceHook SDK in ..\..\sdk\vicehook; to use another, set VICEHOOK_SDK to the folder
 rem with inc\natives.h.
 setlocal
 cd /d "%~dp0"
 echo %CMDCMDLINE% | findstr /I /C:"/c " >nul && set "PAUSE_AT_END=1"
-rem The compiler: from an x64 Native Tools prompt, or found with vswhere like Kerosene's own build.bat.
+rem The compiler: from an x64 Native Tools prompt, or found with vswhere like VexMenu's own build.bat.
 where cl >nul 2>&1 && goto have_cl
 set "VCVARS="
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"

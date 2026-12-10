@@ -1,4 +1,4 @@
-// Kerosene - fuel: Refuel and Infinite Fuel for the vehicle you're in (0.10.1, Gamen0ut, pull request #54).
+// VexMenu - fuel: Refuel and Infinite Fuel for the vehicle you're in (0.10.1, Gamen0ut, pull request #54).
 //
 // GTA VI vehicles have fuel tanks (the powertrain component's CFuelTank list: capacity, level, a minimum level). The
 // natives, from VISE (MIT, docs/re-deep/vehicle-physics-controls-1.0.2.1.md, static analysis of this build):
@@ -11,7 +11,7 @@
 // Infinite Fuel puts the minimum at 1.0 on the car you're in, and back to 0 on the one you left, and on the current one
 // when you turn it off. The minimum is set when you change cars and checked again every few seconds (not every frame).
 // UI fiber (vehicles::tick, menu actions).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 namespace vfuel {
 namespace {
@@ -21,7 +21,7 @@ constexpr uint64_t kRead = 0x9D3825FF88C2ACF0ull;
 constexpr double kCheckEvery = 0.5, kReassertEvery = 5.0;
 
 bool g_infinite = false;
-Vehicle g_held;           // the vehicle whose minimum Kerosene raised
+Vehicle g_held;           // the vehicle whose minimum VexMenu raised
 double g_next = 0, g_reassert = 0;
 
 void setMinimum(const Vehicle& v, float fraction) {

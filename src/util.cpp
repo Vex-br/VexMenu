@@ -1,8 +1,8 @@
-// Kerosene - utilities: strings, hashing, paths, ini files, logging.
+// VexMenu - utilities: strings, hashing, paths, ini files, logging.
 //
 // Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 #include <xinput.h>
 
 #include <algorithm>
@@ -28,7 +28,7 @@ void log(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), f, ap);
     va_end(ap);
-    logLine((std::string("[Kerosene] ") + buf).c_str());
+    logLine((std::string("[VexMenu] ") + buf).c_str());
 }
 
 void notify(const char* f, ...) {
@@ -38,7 +38,7 @@ void notify(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
-    logLine((std::string("[Kerosene] ") + buf).c_str());
+    logLine((std::string("[VexMenu] ") + buf).c_str());
     if (!ui::settings.cleanMode) showNotification(buf);
 }
 
@@ -211,12 +211,20 @@ std::wstring moduleDir() {
 std::wstring dataDir() {
     static std::wstring dir;
     if (dir.empty()) {
-        dir = moduleDir() + L"Kerosene\\";
-        // Before the Kerosene rename the folder was ViceVI: move it so settings, bookmarks and outfits carry over.
-        const std::wstring old = moduleDir() + L"ViceVI";
-        if (GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES)
-            MoveFileW(old.c_str(), dir.substr(0, dir.size() - 1).c_str());
-        CreateDirectoryW(dir.c_str(), nullptr);
+        const std::wstring base = moduleDir();
+        const std::wstring current = base + L"VexMenu";
+        // A manual upgrade keeps settings and saved data when the new folder has not been created yet.
+        if (GetFileAttributesW(current.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            for (const wchar_t* legacy : {L"Kerosene", L"ViceVI"}) {
+                const std::wstring old = base + legacy;
+                const DWORD attributes = GetFileAttributesW(old.c_str());
+                if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+                MoveFileW(old.c_str(), current.c_str());
+                break;
+            }
+        }
+        CreateDirectoryW(current.c_str(), nullptr);
+        dir = current + L"\\";
     }
     return dir;
 }
@@ -274,7 +282,7 @@ double now() {
     return double(c.QuadPart) * inv;
 }
 
-// The game process's start time and id (woxa99, pull request #20): a hot reload of Kerosene keeps it, a new run of
+// The game process's start time and id (woxa99, pull request #20): a hot reload of VexMenu keeps it, a new run of
 // the game changes it, so state.ini can tell its own references from an earlier run's.
 const std::string& gameSessionId() {
     static const std::string id = [] {

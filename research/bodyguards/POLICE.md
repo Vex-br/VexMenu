@@ -5,7 +5,7 @@ Tested in game on VIctory with 3 SWAT (`s_m_x_aa_armoredswat_00`) and 3 Guardia 
 
 ## What the game does
 - SWAT models are created in the `COP` relationship group (`A49E591C`, GTA V's hash for `COP`); Guardia in
-  `2B2C5C38`. Kerosene moves both to yours (`PLAYER`, `6F0783F5`) and makes that their home group; that sticks.
+  `2B2C5C38`. VexMenu moves both to yours (`PLAYER`, `6F0783F5`) and makes that their home group; that sticks.
 - Against gang attackers (`bg enemy 3 armed`), SWAT take the combat task and fight (`in that fight 1`).
 - Against police, a SWAT guard's `TASK_COMBAT_PED` is dropped: the game's target stays empty, it never fires, and
   it wanders with its gun out. Guardia take the same order and fight cops.
@@ -25,7 +25,7 @@ toggling it off "has no effect; you must change p0's ped model"). GTA V menus av
 civilian ped type; GTA VI's `VI_CREATE_PED_ASYNC` has no ped-type cell we know of.
 
 ## Decision (0.9.1)
-Kerosene doesn't hire or recruit a police model: a ped created in, or recruited from, `COP` (its group or home
+VexMenu doesn't hire or recruit a police model: a ped created in, or recruited from, `COP` (its group or home
 group) is removed with a notification. The SWAT (Armored) and SWAT (Light) presets are gone. Gang, security and
 the other outfits are unaffected and keep every 0.9.1 fix.
 

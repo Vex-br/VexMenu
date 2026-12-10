@@ -1,4 +1,4 @@
-// Kerosene - the wallet: read and change story-mode cash through the game's own inventory code.
+// VexMenu - the wallet: read and change story-mode cash through the game's own inventory code.
 //
 // Why this and not a native: GTA VI has no MONEY:: natives, SET_PED_MONEY writes a separate 16-bit carried-cash
 // field, and scanning memory for the wallet froze the game (research\cash\NOTES.md). The balance is an int64 on
@@ -17,7 +17,7 @@
 //  - nothing here runs until you press a menu row (or a lab command). No hooks, no scanning, no timer.
 // The cash on the HUD redraws on the next real purchase; the game's own bookkeeping (the four balance getters)
 // is re-read after a write and the HUD's "wallet updated" message is posted, as the game's own handler does.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -79,7 +79,7 @@ const Sig kSigs[] = {
 // ---- Paying a character (0.10.1): its own inventory, credited by the game's own transaction call. The method (pay an
 // inventory through its transaction query; the game creates the cash item when there is none) is worldsmith's (worldsmithh
 // and the worldsmith contributors, GPL-3.0-or-later), and woxa99 (pull request #20) found these addresses in 1.0.2.1; the
-// code is Kerosene's own. Checked separately from the wallet above: off on its own if any of these bytes differ.
+// code is VexMenu's own. Checked separately from the wallet above: off on its own if any of these bytes differ.
 constexpr uint64_t kPedEntityRva = 0x0526E340;      // entity* (const 16-byte ped reference*)
 constexpr uint64_t kInventoryCashRva = 0x00B7CA10;  // int64 (inventory*): the cash it holds, 0 without a cash item
 constexpr uint64_t kPayRva = 0x011FC930;            // void (query*, uint32* transaction, uint32 item, int64 amount, uint32 reason, const uint8* flags)
@@ -167,7 +167,7 @@ bool check() {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != KEROSENE_GAME_BUILD || size != kImageSize) {
+    if (stamp != VEXMENU_GAME_BUILD || size != kImageSize) {
         g_why = util::fmt("needs game build 1.0.2.1 (this one is %08X)", stamp);
         return false;
     }

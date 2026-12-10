@@ -1,9 +1,19 @@
-# Kerosene changelog
+# VexMenu changelog
 
-Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old names.
+Entries up to 0.10.1-alpha are the upstream Kerosene history. The project was named Vice VI up to 0.4.2-alpha.
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
+
+## 0.10.2-alpha (2026-12-10)
+
+**VexMenu branding and Brazilian Portuguese localization.**
+
+Changed
+
+- **VexMenu branding.** Updated the menu, artwork, package names and add-on SDK.
+- **Brazilian Portuguese.** New configurations default to `pt-BR`, with English and Simplified Chinese still available.
+- **Migration from upstream.** The installer preserves existing settings and saved content. Existing binary add-ons can still load.
 
 ## 0.10.1-alpha (2026-12-09)
 

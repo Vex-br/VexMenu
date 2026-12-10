@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kerosene research (0.9.2, vehicle variants): pull the game's vehicle definitions out of YOUR game files.
+"""VexMenu research (0.9.2, vehicle variants): pull the game's vehicle definitions out of YOUR game files.
 
 Writes, under research/vehicles/:
   listing.txt        every entry of the vehicle archives (vicerpf find), for exact categories

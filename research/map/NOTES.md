@@ -30,7 +30,7 @@ Goal: World > Reveal Map (clear the pause map's fog). Result: N/A in 0.8.0. The 
 
 Lab: `fow HASH [R] [STEP]`, `fowreset HASH` (src/lab.cpp). HASH is 0x..., decimal, or a name (joaat).
 
-## Solved (2026-12-09, Kyuhl, pull request #48; in Kerosene 0.10.1)
+## Solved (2026-12-09, Kyuhl, pull request #48; in VexMenu 0.10.1)
 `SET_MINIMAP_FOW_REVEAL_COORDINATE` looks the fog map up by hash in the fog manager's table and silently does nothing for
 a hash that isn't there, which is why every name tried above did nothing. Read from the running game (1.0.2.1), the
 table holds a single fog map, **0x36548962** (its name isn't known). Reveals on it clear the pause map's fog (checked in

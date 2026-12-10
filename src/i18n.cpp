@@ -1,4 +1,4 @@
-// Kerosene - runtime internationalization.
+// VexMenu - runtime internationalization.
 // Written by xuanwoa (github.com/xuanwoa, pull request #15), 0.10.0. English from the data files and the format check
 // at load added on merge.
 //
@@ -11,7 +11,7 @@
 // shows at once instead of being hidden by an old copy. When another language loads, en-US.ini is read only to
 // check its format strings: a translation whose %d / %s don't match the English (it would crash a printf) is
 // dropped, and English shows in its place.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <cctype>
 #include <cstring>

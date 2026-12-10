@@ -1,4 +1,4 @@
-// Kerosene - No Key Needed: vehicles start without the Key Cloner (0.10.1, Gamen0ut, pull request #54).
+// VexMenu - No Key Needed: vehicles start without the Key Cloner (0.10.1, Gamen0ut, pull request #54).
 //
 // In GTA VI a modern car you didn't buy asks for "Clone Key" and its engine won't start until you clone it, and the
 // Key Cloner only comes with the story (chapter 3). Spawned cars are such cars. What stops them is the car itself:
@@ -11,10 +11,10 @@
 //   0xEF7185CF3B34C7C6(vehicle, FALSE)     clears bit 12 (0x1000)
 // Checked in game on 1.0.2.1 (larp, before chapter 3, Gamen0ut): an Invetero Coquette D10 lost "Clone Key" and started.
 //
-// Every vehicle Kerosene spawns is unlocked (Vehicle Spawner > No Key Needed, on by default), again 1 s and 4 s later
+// Every vehicle VexMenu spawns is unlocked (Vehicle Spawner > No Key Needed, on by default), again 1 s and 4 s later
 // in case the game locks it after its first frames; Vehicle Options > Unlock (No Key) does it for the car you're in.
 // The calls run on the UI fiber (vehicles::tick, menu actions).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 

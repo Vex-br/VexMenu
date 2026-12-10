@@ -18,11 +18,11 @@ most turtles water; chickens and other flightless birds land).
 
 ## Controls (src/animals.cpp)
 
-As a player animal the game gives movement only. Kerosene drives the animal task set (RDR2's, present in GTA VI):
+As a player animal the game gives movement only. VexMenu drives the animal task set (RDR2's, present in GTA VI):
 
 | Control | Call | Fallback |
 |---|---|---|
-| Attack (R / pad B) | Kerosene's: a pounce from up to reach + 4 / 3.5 / 1.6 m (3 frames of velocity, 3 m/s up), then the bite: APPLY_DAMAGE_TO_PED 90 / 45 / 10, PLAY_PAIN, a knock-back impulse | TASK_COMBAT_ANIMAL_CHARGE_PED for 0.7 s only for the bite clip, ended when the animal moves 1.2 m (chasing) |
+| Attack (R / pad B) | VexMenu's: a pounce from up to reach + 4 / 3.5 / 1.6 m (3 frames of velocity, 3 m/s up), then the bite: APPLY_DAMAGE_TO_PED 90 / 45 / 10, PLAY_PAIN, a knock-back impulse | TASK_COMBAT_ANIMAL_CHARGE_PED for 0.7 s only for the bite clip, ended when the animal moves 1.2 m (chasing) |
 | Jump (Space / pad A) | TASK_JUMP | 3-frame velocity hop if the ped didn't leave the ground |
 | Call (E / pad X) | TASK_BARK (dogs), TASK_COMBAT_ANIMAL_WARN | PLAY_PAIN with nobody around |
 | Fly (birds) | TASK_FLY_TO_COORD every 0.3 s toward the camera | notice: use Player > Noclip |

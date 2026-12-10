@@ -1,8 +1,8 @@
-// Kerosene - playing as an animal (0.10.0): attack, jump, sounds and flight for an animal you became in Peds.
+// VexMenu - playing as an animal (0.10.0): attack, jump, sounds and flight for an animal you became in Peds.
 //
 // Why: as an animal the game gives you its movement and nothing else; the attack, jump and call buttons do nothing.
-// GTA VI has the animal side of RDR2's task set, so Kerosene drives it from your keys and pad:
-//   - Attack: Kerosene's own pounce, not the game's AI. The animal turns to the ped in front of it and, when that
+// GTA VI has the animal side of RDR2's task set, so VexMenu drives it from your keys and pad:
+//   - Attack: VexMenu's own pounce, not the game's AI. The animal turns to the ped in front of it and, when that
 //     ped is a few metres away, leaps at it (on the ground the animation sets a ped's speed every frame, so only a
 //     leap moves it); in reach it bites: TASK_COMBAT_ANIMAL_CHARGE_PED for 0.7 s, just for the animal's own attack
 //     clip and sound, while APPLY_DAMAGE_TO_PED, PLAY_PAIN and a knock-back land the hit. The task is cut short when
@@ -20,7 +20,7 @@
 // weapon_alligator, weapon_bear, weapon_cougar, weapon_horse, weapon_shark, weapon_snake: GTA VI ships their weapon
 // info), and says when a water animal is out of the water. Everything is logged (`animal:` lines) so a control that
 // the game ignores for some species shows in ViceHook.log.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,7 +49,7 @@ Vector3 g_callAt{};
 // held still: no movement of its own
 double g_lastInput = 0, g_stageAt = 0, g_nextBlock = 0;
 int g_stage = 0;  // 0 still or yours, 1 tasks cleared, 2 cleared at once
-Ped g_blocked;  // the ped whose reactions Kerosene blocked
+Ped g_blocked;  // the ped whose reactions VexMenu blocked
 int g_driftLogged = 0;  // 1 cleared, 2 cleared at once: logged once each per animal
 // jump
 double g_jumpCheck = 0;
@@ -137,7 +137,7 @@ float hspeed(const Ped& me) {
     const Vector3 v = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, me, FALSE);  // GET_ENTITY_SPEED_VECTOR
     return std::sqrt(v.x * v.x + v.y * v.y);
 }
-// A key or stick that moves you (W A S D, the left stick): while one is held, nothing of Kerosene's moves the animal.
+// A key or stick that moves you (W A S D, the left stick): while one is held, nothing of VexMenu's moves the animal.
 bool moving() {
     if (!ui::textInputActive())
         for (int k : {'W', 'A', 'S', 'D'})
@@ -426,7 +426,7 @@ void tick(double now) {
         g_callUntil = 0;
         TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);
     }
-    // held still: moving on the ground with no key or stick held (and nothing of Kerosene's running) for 0.6 s
+    // held still: moving on the ground with no key or stick held (and nothing of VexMenu's running) for 0.6 s
     const float sp = hspeed(me);
     if (input || sp < 0.6f) {
         g_stage = 0;

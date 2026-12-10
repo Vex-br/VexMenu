@@ -1,5 +1,5 @@
 @echo off
-rem Kerosene research (0.9.2): the game's weather and snow definitions (weather.xml: every weather type and its name,
+rem VexMenu research (0.9.2): the game's weather and snow definitions (weather.xml: every weather type and its name,
 rem the weather cycles, the remap table) and the weather timecycles, into research\weather\out. Read only on the
 rem game folder. Takes a few minutes (it searches every archive).
 setlocal

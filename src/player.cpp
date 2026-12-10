@@ -1,4 +1,4 @@
-// Kerosene - Player.
+// VexMenu - Player.
 //
 // Every option here uses the natives and the re-apply rhythm ViceMenu ships with (tried in game on
 // 2026-11-30): the game's own scripts set these states back, so toggles are re-applied every 500 ms
@@ -6,7 +6,7 @@
 //
 // No Ragdoll (0.10.0): held every frame, every ragdoll cause blocked, and the high-fall recovery, by lemonteaau
 // (github.com/lemonteaau, pull request #16).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 namespace player {
 namespace {
@@ -357,7 +357,7 @@ constexpr int kRagdollBlock = 0x3FFFF & ~(1 << 12);
 // and IS_PED_FALLING_OVER both read false throughout (tested in game on 2026-12-08: 30.4 m and 44.6 m drops).
 // Track high airborne drops via IS_ENTITY_IN_AIR and clear the stuck fall task right after touchdown (plus a
 // stationary-in-air fallback if IS_ENTITY_IN_AIR stays set after landing on a ledge or prop).
-// Never while a Kerosene teleport runs (it holds you in the air while the ground loads, then drops you) or across a
+// Never while a VexMenu teleport runs (it holds you in the air while the ground loads, then drops you) or across a
 // jump of more than kTeleportStep in one frame (the game's or a mission's teleport, not a fall). 1.0.2.1 has no
 // cutscene or player-control native, so a mission's own scripted drop of 3.5 m or more is stood up too: this only
 // runs while No Ragdoll is on. A character switch gives the ped left behind its ragdoll back (letGo).

@@ -1,6 +1,6 @@
-// Kerosene - Locations: teleport to 1,400+ named places in Leonida (Teleport > Locations).
+// VexMenu - Locations: teleport to 1,400+ named places in Leonida (Teleport > Locations).
 //
-// Data: Kerosene\locations.txt (id | x | y | z | region | district | category | flags | name | area). The shipped
+// Data: VexMenu\locations.txt (id | x | y | z | region | district | category | flags | name | area). The shipped
 // list comes from the "GTA VI Landmarks Data" (CC BY 4.0, gtadb.org and contributors). Those positions are placed by
 // the community on the map and are approximate, so:
 //  - z 0 means "find the ground": teleport.cpp holds you low over the spot while its collision streams in, then puts
@@ -12,7 +12,7 @@
 //
 // Translations (0.10.0): place, region, district and category names in the selected language, by xuanwoa
 // (github.com/xuanwoa, pull request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <map>
 
@@ -85,7 +85,7 @@ void calibrate() {
 }
 
 void saveFixes() {
-    std::string out = "# Kerosene: exact spots you saved with Locations > Fix Last Location (id | x | y | z)\n";
+    std::string out = "# VexMenu: exact spots you saved with Locations > Fix Last Location (id | x | y | z)\n";
     for (const Loc& l : g_locs)
         if (l.fixed) out += util::fmt("%s|%.2f|%.2f|%.2f\n", l.id.c_str(), l.fx, l.fy, l.fz);
     util::writeFile(fixesPath(), out);

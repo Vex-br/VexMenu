@@ -32,7 +32,7 @@ the native's 48-byte block after the ped is {guid 16 bytes, item, count mode / c
   The game's own default selector, when none is given, is 2: the pickup behaviour.
 - landing high half -> request +0x7C, what to do when the room check fails (RVA 0x2EE4C2C -> 0x5D192E0):
   0 refuse, 1 drop the weapon in that place as a world pickup (RVA 0x5BB2730), 2 remove it (RVA 0x2EC0C50).
-- Kerosene 0.8.x gave with landing 1 (selector 2, the pickup behaviour). letilav0/VISE submits the same request
+- VexMenu 0.8.x gave with landing 1 (selector 2, the pickup behaviour). letilav0/VISE submits the same request
   with selector 1 and reports no drops ("slots full?" at worst); KillianG/gta6-cheat-menu (loadout path) reports a
   weapon past the limit "goes to your inventory without being equipped".
 - So the melee trail: each new melee took the one place melee has, and the game dropped the old one, like picking

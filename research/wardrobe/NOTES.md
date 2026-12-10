@@ -8,7 +8,7 @@ variants of a ped model work (Peds menu).
 
 Leads from other projects (not tried in game unless noted):
 - letilav0/VISE (`docs/re-deep/player-swap-and-mods-1.0.2.1.md`, `discovered-unnamed-natives`): story-character outfit natives
-  _SET_PERSCHAR_OUTFIT 0x12E2F421D207632D (character hash, outfit hash) and its getter 0x8213FCAC2369AA2B. Kerosene's lab
+  _SET_PERSCHAR_OUTFIT 0x12E2F421D207632D (character hash, outfit hash) and its getter 0x8213FCAC2369AA2B. VexMenu's lab
   command `pout CHAR [OUTFIT]` already calls both, so the probe is `pout 0x<character hash>` to read, then with an outfit hash.
   Others listed there: _COPY_PED_OUTFIT_TO_COLLECTION, _INSERT_OUTFIT_COLLECTION_ITEM, _REQUEST_OUTFIT_FROM_MODEL.
 - Travers' closed-source trainers claim to wear any clothing item by name (colour variants, full outfits, situational outfits), so
@@ -87,7 +87,7 @@ What the 1.0.2.1 executable has for dressing a ped from an item (static analysis
   0x027A9940 (one category), 0x027A9AA0 (a list of categories: Take Off Everything). Pieces are added by the look
   build above, not by MetaPed calls.
 
-What Kerosene does now (wardrobe.cpp `finishLook` / `dressLive`): worn flags as before, clear the story outfit, take the
+What VexMenu does now (wardrobe.cpp `finishLook` / `dressLive`): worn flags as before, clear the story outfit, take the
 clothing categories off (metaped, as Take Off Everything, waiting until they're gone), then the dress call for every
 worn piece but the body, and wait up to 3 s for the look to settle (components compared by category and definition).
 Success: clothing is back when any worn piece is clothing. Otherwise the old respawn, once, with a message; three
@@ -113,7 +113,7 @@ script callback (0x01C17700 looks it up in the calling script's program; a plugi
 they can't be used from a plugin.
 What's used instead: **0x01CF4740 (CPed*, null)**, which RESURRECT_PED runs (0x02963850): look inventory type 2,
 tied to the ped (0x01AD8A60), filled from the ped's own inventory and wardrobe (0x02772770 with no item), built with
-the game's own completion callbacks that put it on the ped. Kerosene calls it directly (signature
+the game's own completion callbacks that put it on the ped. VexMenu calls it directly (signature
 `41 57 41 56 56 57 55 53 48 81 EC C8 02 00 00 48 89 CF 48 85 D2`, guarded), waits for the look to settle, and if the
 piece you changed didn't change, strips (metaped) and re-dresses once more; then the respawn. Log line:
 `wardrobe: re-dress Jason: clothing A -> B, changed|unchanged[ (second try, clothes off first)], ok|FAILED`.
@@ -176,7 +176,7 @@ peds. Checked against game_scarlett_master.exe 1.0.2.1 (capstone, `tools/re/ward
   Delegate*, Delegate*)` with delegates whose completion equips later. 0x007A0E80 copies the two delegates as 32-byte
   blocks (args 5 and 6) and passes pos on: 16-byte aligned (nvianin: vmovaps at 0x00B46DFC). out = the key if taken,
   else the game's invalid key.
-- nvianin's GetMetaPedComp **0x050A16E0** is a copy of 0x00FE83B0 (the MetaPed lookup Kerosene already uses: same
+- nvianin's GetMetaPedComp **0x050A16E0** is a copy of 0x00FE83B0 (the MetaPed lookup VexMenu already uses: same
   globals at 0x0ABBEECC). The ped pool at 0x0ABB6918 is the one 0.9.2's dressing reads.
 - Two script commands sit on top of the same routines, and need no script callback:
   - **`_0x33E80177B03DA5B6` (Ped, key bytes 0-7, key bytes 8-11, BOOL) -> BOOL** (impl 0x03EB8F90, 5 argument cells):
@@ -189,13 +189,13 @@ peds. Checked against game_scarlett_master.exe 1.0.2.1 (capstone, `tools/re/ward
 - 0x019E4E60 -> 0x02778520 refuses a ped without a draw proxy (+0x28), needs the piece loaded (0x02778940) and queues
   the change as a job holding the ped's pool handle (the game's own lifetime handling).
 
-What Kerosene does (metaped.cpp `pieceKey` / `requestPiece` / `pieceLoaded` / `wearPiece` / `removePiece`, wardrobe.cpp
+What VexMenu does (metaped.cpp `pieceKey` / `requestPiece` / `pieceLoaded` / `wearPiece` / `removePiece`, wardrobe.cpp
 `wearOnPed`): the key as 0x02F800E0 builds it; if not loaded, 0x007A0E80 with empty delegates (0x02F800E0's own
 fire-and-forget form), asked again every second and polled every frame for up to 6 s; the categories the piece
 replaces taken off with 0x027AB720 (clothing only on a ped with both body layers or a story character, accessories and
 hair always; the wardrobe category's `kParts`); then `_0x33E80177B03DA5B6`. Nothing is left waiting inside the game:
 StreamAndEquipItem's async completion (and so the teardown crash nvianin hit at 0x04FAF65F when an AI ped streamed
-out) isn't used, and the script command finds the ped again at the moment of the call or does nothing. Pieces Kerosene
+out) isn't used, and the script command finds the ped again at the moment of the call or does nothing. Pieces VexMenu
 put on are remembered per ped and come off with `_0xD91AA37E72B91618`. Guards: build stamp and image size, the first
 bytes of 0x01A67930, 0x019E4DD0 and 0x007A0E80, both natives present, every call under SEH (a fault switches it off).
 
@@ -206,7 +206,7 @@ game refused it`).
 In-game check:
 1. NPC Inspector: select a nearby ambient ped, Clothing > Hats & Caps > any cap. Expect the cap within about a second
    and the log line ending `changed`. Then a T-shirt: the ped's top is replaced.
-2. Put On by Kerosene > the cap: it comes off (`took ... off ...: changed`).
+2. Put On by VexMenu > the cap: it comes off (`took ... off ...: changed`).
 3. Peds > spawn a ped, select it (Select Aimed Ped or the scan), dress it; then become a model in Peds and use
    Wardrobe > Clothing For This Model.
 4. Take Off Everything on the selected ped: as for you (accessories only on a model with no body under its clothes).
@@ -232,13 +232,13 @@ switch: Wardrobe Items Only started on (`g_ownedOnly = true`). It starts off now
   **definition +0x50 == item**; the removed record is the 0x14 bytes at the pointer in **entry +8**. Then the look's
   rebuild (0x02798B60) and, with hide set, HideProxyDrawable 0x039985D0. The script command `_0xD91AA37E72B91618`
   ends here too, but only for items in the item database for the ped's type, so an NPC's own pieces need the direct call.
-- So every component gives its item (+0x50), category (+0x54) and, in its record, its 12-byte key. Kerosene takes a key
+- So every component gives its item (+0x50), category (+0x54) and, in its record, its 12-byte key. VexMenu takes a key
   from the record only when the item at its start matches and byte 11 is 0xFF (it scans the first 0x20 bytes).
   Byte 8 is (gender << 4) | 1 (0x01A67930), byte 9 gets 0x04 from 0x007A0E70, byte 10 is the LOD mask.
 - 0x0384FA70 (dress from the archetype outfit) needs a persistent character: there's no "dress this NPC in its default
-  outfit" call, so Put Clothes Back restores the look Kerosene saved before its first change.
+  outfit" call, so Put Clothes Back restores the look VexMenu saved before its first change.
 
-**What Kerosene does** (wardrobe.cpp "One wardrobe for any ped", metaped.cpp `worn` / `removeItem` / `bodyGender`):
+**What VexMenu does** (wardrobe.cpp "One wardrobe for any ped", metaped.cpp `worn` / `removeItem` / `bodyGender`):
 Wardrobe while you're a model (`game::basePed() != me`), NPC Inspector > Clothing and Peds > Spawner > Clothing open
 the same rows on the ped's live look: Wearing Now (pieces grouped by item, body and face left out), Clothing and Hair &
 Body (the key, loaded, what it covers off, put on), Take Off Everything, Stay Undressed (NPCs: every 0.4 s while on),
@@ -275,8 +275,8 @@ haircolor 83BC550A, makeuplipstick 9F7CE58F, makeupeyeshadow 8CBFFD53, makeupeye
 fingernails B7F3ECA1. Still unnamed in her look: E52A2D00 6DD0C267 B9CB66E9 127BFC6A 767601EE E740422F 7BEA1930
 90DCC65A 7FEA21F5 1BF7ABF8 3D021A99 5CD3731A 0FB7213C B3024C9F. metaped.cpp now counts bodyuppers + bodylowers as a
 body, treats the rest as body parts, and Wearing Now only lists clothing, accessory, hair and beard categories, catalog
-pieces and pieces Kerosene put on. Her own pieces have no key in their records ("34 pieces, 0 with their own key"), so
-Put Clothes Back puts her back into her own look (matched against the pieces of looks Kerosene has put on) instead.
+pieces and pieces VexMenu put on. Her own pieces have no key in their records ("34 pieces, 0 with their own key"), so
+Put Clothes Back puts her back into her own look (matched against the pieces of looks VexMenu has put on) instead.
 
 ## Outfits for any ped (0.10.0, 2026-12-08)
 
@@ -284,9 +284,9 @@ No ped outfit was ever kept: outfitKey was `model.` + the shown name in lower ca
 saveOutfits drops keys with a space (a guard from the 0.4.0 header bug), so the value was lost when the file was
 written. The simulator's test ped wasn't in the lists (its key was "0x..."), which hid it. Keys are now the model's own
 name; the old key is read as a fallback. Wearing an outfit is now a difference against piecesOn (listable categories,
-catalog and Kerosene's pieces), with hair and, on a ped with no body, covering clothes only removed once replaced. A
+catalog and VexMenu's pieces), with hair and, on a ped with no body, covering clothes only removed once replaced. A
 story model's pieces have no key in their records, so an outfit stores its character look (learned from the pieces
-each look Kerosene put on) plus the keyed extras and the look pieces that were off. Jason / Lucia outfits store
+each look VexMenu put on) plus the keyed extras and the look pieces that were off. Jason / Lucia outfits store
 `live:ID` for the pieces on the live look only.
 
 Later the same day: outfits are ten slots for any model (`slot.N = model|outfit`), shown on every Outfits page; one of

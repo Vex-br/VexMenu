@@ -1,88 +1,88 @@
-// Kerosene - simulator test for the addon API (addons.cpp). Built with sim.cpp by run_sim.sh.
+// VexMenu - simulator test for the addon API (addons.cpp). Built with sim.cpp by run_sim.sh.
 // By NaVAWU (github.com/NaVAWU), pull request #30; checks for the 0.10.0 merge fixes added on merge.
-#include "kerosene.h"
+#include "vexmenu.h"
 
 // A fake addon: what an addon author's code looks like from the other side of the C API.
 struct FakeAddon {
-    const KeroseneApiV1* api = nullptr;
+    const VexMenuApiV1* api = nullptr;
     int ticks = 0, actions = 0, toggle = -1, jobs = 0, inits = 0, shutdowns = 0, lateInits = 0;
     uint32_t reason = 99;
     bool boomTick = false, slowTick = false;
     int opened = 0, closed = 0, spawned = 0, modelChanges = 0, unsubHandle = 0;
     uint32_t spawnKind = 99;
     uint64_t spawnModel = 0, oldModel = 0, newModel = 0;
-    KeroItem actionItem = 0, toggleItem = 0;
+    VexItem actionItem = 0, toggleItem = 0;
 };
 static FakeAddon gA;
-static int32_t KEROSENE_CALL fakeInfo(KeroseneAddonInfoV1* o) {
+static int32_t VEXMENU_CALL fakeInfo(VexMenuAddonInfoV1* o) {
     o->abi_major = 1; o->abi_minor = 1;
     strcpy(o->id, "test.fake"); strcpy(o->name, "Fake Addon"); strcpy(o->version, "1.2");
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
-static int32_t KEROSENE_CALL fakeInfoBadAbi(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.bad"); o->abi_major = 2; return KEROSENE_OK; }
-static void KEROSENE_CALL fakeTick(void*, double) {
+static int32_t VEXMENU_CALL fakeInfoBadAbi(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.bad"); o->abi_major = 2; return VEXMENU_OK; }
+static void VEXMENU_CALL fakeTick(void*, double) {
     ++gA.ticks;
     if (gA.boomTick) throw 1;
     if (gA.slowTick) g_simTime += 0.02;  // the simulated clock: this call takes 20 ms
 }
-static void KEROSENE_CALL fakeAction(void*) { ++gA.actions; }
-static void KEROSENE_CALL fakeToggle(void*, int32_t v) { gA.toggle = v; }
-static void KEROSENE_CALL fakeInt(void*, int32_t) {}
-static void KEROSENE_CALL fakeText(void*, char* out, uint32_t cap) { snprintf(out, cap, "ok"); }
-static void KEROSENE_CALL fakeJob(void*) { ++gA.jobs; }
+static void VEXMENU_CALL fakeAction(void*) { ++gA.actions; }
+static void VEXMENU_CALL fakeToggle(void*, int32_t v) { gA.toggle = v; }
+static void VEXMENU_CALL fakeInt(void*, int32_t) {}
+static void VEXMENU_CALL fakeText(void*, char* out, uint32_t cap) { snprintf(out, cap, "ok"); }
+static void VEXMENU_CALL fakeJob(void*) { ++gA.jobs; }
 static int gOff = 0, gReload = 0, gTele = 0, gClean = -1; static float gTeleX = 0;
-static void KEROSENE_CALL fakeEvent(void*, const KeroEventV1* e) {
-    if (e->type == KEROSENE_EVENT_EFFECTS_OFF) ++gOff;
-    else if (e->type == KEROSENE_EVENT_DATA_RELOADED) ++gReload;
-    else if (e->type == KEROSENE_EVENT_TELEPORTED) { ++gTele; gTeleX = static_cast<const KeroTeleportedV1*>(e->data)->x; }
-    else if (e->type == KEROSENE_EVENT_CLEAN_MODE_CHANGED) gClean = int(static_cast<const KeroCleanModeV1*>(e->data)->on);
-    if (e->type == KEROSENE_EVENT_MENU_OPENED) ++gA.opened;
-    else if (e->type == KEROSENE_EVENT_MENU_CLOSED) ++gA.closed;
-    else if (e->type == KEROSENE_EVENT_ENTITY_SPAWNED) {
-        const KeroEntitySpawnedV1* d = static_cast<const KeroEntitySpawnedV1*>(e->data);
+static void VEXMENU_CALL fakeEvent(void*, const VexEventV1* e) {
+    if (e->type == VEXMENU_EVENT_EFFECTS_OFF) ++gOff;
+    else if (e->type == VEXMENU_EVENT_DATA_RELOADED) ++gReload;
+    else if (e->type == VEXMENU_EVENT_TELEPORTED) { ++gTele; gTeleX = static_cast<const VexTeleportedV1*>(e->data)->x; }
+    else if (e->type == VEXMENU_EVENT_CLEAN_MODE_CHANGED) gClean = int(static_cast<const VexCleanModeV1*>(e->data)->on);
+    if (e->type == VEXMENU_EVENT_MENU_OPENED) ++gA.opened;
+    else if (e->type == VEXMENU_EVENT_MENU_CLOSED) ++gA.closed;
+    else if (e->type == VEXMENU_EVENT_ENTITY_SPAWNED) {
+        const VexEntitySpawnedV1* d = static_cast<const VexEntitySpawnedV1*>(e->data);
         ++gA.spawned; gA.spawnKind = d->kind; gA.spawnModel = d->model;
-    } else if (e->type == KEROSENE_EVENT_PLAYER_MODEL_CHANGED) {
-        const KeroModelChangedV1* d = static_cast<const KeroModelChangedV1*>(e->data);
+    } else if (e->type == VEXMENU_EVENT_PLAYER_MODEL_CHANGED) {
+        const VexModelChangedV1* d = static_cast<const VexModelChangedV1*>(e->data);
         ++gA.modelChanges; gA.oldModel = d->old_model; gA.newModel = d->new_model;
     }
 }
-static int32_t KEROSENE_CALL fakeInit(const KeroseneApiV1* a) {
+static int32_t VEXMENU_CALL fakeInit(const VexMenuApiV1* a) {
     gA.api = a;
     ++gA.inits;
     gA.reason = a->init_reason;
     void* c = a->context;
     a->register_tick(c, fakeTick, nullptr);
-    if (KEROSENE_API_HAS(a, subscribe)) {
-        gA.unsubHandle = a->subscribe(c, KEROSENE_EVENT_MENU_OPENED, fakeEvent, nullptr);
-        a->subscribe(c, KEROSENE_EVENT_MENU_CLOSED, fakeEvent, nullptr);
-        a->subscribe(c, KEROSENE_EVENT_ENTITY_SPAWNED, fakeEvent, nullptr);
-        a->subscribe(c, KEROSENE_EVENT_PLAYER_MODEL_CHANGED, fakeEvent, nullptr);
-        for (int t = KEROSENE_EVENT_EFFECTS_OFF; t <= KEROSENE_EVENT_CLEAN_MODE_CHANGED; ++t) a->subscribe(c, t, fakeEvent, nullptr);
+    if (VEXMENU_API_HAS(a, subscribe)) {
+        gA.unsubHandle = a->subscribe(c, VEXMENU_EVENT_MENU_OPENED, fakeEvent, nullptr);
+        a->subscribe(c, VEXMENU_EVENT_MENU_CLOSED, fakeEvent, nullptr);
+        a->subscribe(c, VEXMENU_EVENT_ENTITY_SPAWNED, fakeEvent, nullptr);
+        a->subscribe(c, VEXMENU_EVENT_PLAYER_MODEL_CHANGED, fakeEvent, nullptr);
+        for (int t = VEXMENU_EVENT_EFFECTS_OFF; t <= VEXMENU_EVENT_CLEAN_MODE_CHANGED; ++t) a->subscribe(c, t, fakeEvent, nullptr);
     }
-    KeroMenu m = a->menu_create(c, "Fake");
+    VexMenu m = a->menu_create(c, "Fake");
     gA.actionItem = a->add_action(c, m, "Do It", "does it", fakeAction, nullptr);
     gA.toggleItem = a->add_toggle(c, m, "Flag", "a flag", 0, fakeToggle, nullptr);
     a->add_int(c, m, "Level", "", 5, 0, 10, 1, "%s %n", fakeInt, nullptr);
     const char* opts[] = {"One", "Two"};
     a->add_list(c, m, "Mode", "", opts, 2, 0, fakeInt, nullptr);
     a->add_info(c, m, "Status", "", fakeText, nullptr);
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
-static void KEROSENE_CALL fakeShutdown() { ++gA.shutdowns; }
-static int32_t KEROSENE_CALL lateInfo(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.late"); strcpy(o->name, "Late Addon"); return KEROSENE_OK; }
-static int32_t KEROSENE_CALL lateInit(const KeroseneApiV1*) { ++gA.lateInits; return KEROSENE_OK; }
+static void VEXMENU_CALL fakeShutdown() { ++gA.shutdowns; }
+static int32_t VEXMENU_CALL lateInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.late"); strcpy(o->name, "Late Addon"); return VEXMENU_OK; }
+static int32_t VEXMENU_CALL lateInit(const VexMenuApiV1*) { ++gA.lateInits; return VEXMENU_OK; }
 
 
 // A second fake that exercises the corners of the API: bad formats, long text, limits, hidden pages, unregister.
 struct Misc {
-    const KeroseneApiV1* api = nullptr;
-    KeroMenu m1 = 0, m2 = 0, many = 0;
-    KeroItem fl = 0;
+    const VexMenuApiV1* api = nullptr;
+    VexMenu m1 = 0, m2 = 0, many = 0;
+    VexItem fl = 0;
     int unregisterResult = -1, bigList = -1, okList = -1, menus33 = -1;
 };
 static Misc gM;
-static int32_t KEROSENE_CALL miscInfo(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.misc"); strcpy(o->name, "Misc Addon"); return KEROSENE_OK; }
-static int32_t KEROSENE_CALL miscInit(const KeroseneApiV1* a) {
+static int32_t VEXMENU_CALL miscInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.misc"); strcpy(o->name, "Misc Addon"); return VEXMENU_OK; }
+static int32_t VEXMENU_CALL miscInit(const VexMenuApiV1* a) {
     gM.api = a;
     void* c = a->context;
     gM.m1 = a->menu_create(c, "Misc");
@@ -105,25 +105,25 @@ static int32_t KEROSENE_CALL miscInit(const KeroseneApiV1* a) {
     gM.many = a->menu_create(c, "Many items");
     gM.menus33 = 0;
     for (int i = 0; i < 40; ++i) gM.menus33 += a->menu_create(c, "extra") != 0;
-    return KEROSENE_OK;
+    return VEXMENU_OK;
 }
-static int32_t KEROSENE_CALL dotsInfo(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, ".."); return KEROSENE_OK; }
-static int32_t KEROSENE_CALL dotsInfo2(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "a..b"); return KEROSENE_OK; }
-static const KeroseneApiV1* gD = nullptr;
-static int32_t KEROSENE_CALL dataInfo(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.data"); strcpy(o->name, "Data Addon"); return KEROSENE_OK; }
-static int32_t KEROSENE_CALL dataInit(const KeroseneApiV1* a) { gD = a; return KEROSENE_OK; }
-struct Saved { const KeroseneApiV1* api = nullptr; KeroItem t = 0, i = 0, f = 0, l = 0, x = 0, act = 0; int gotT = -1, gotI = -1, gotL = -1, calls = 0; float gotF = -1; std::string gotX; };
+static int32_t VEXMENU_CALL dotsInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, ".."); return VEXMENU_OK; }
+static int32_t VEXMENU_CALL dotsInfo2(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "a..b"); return VEXMENU_OK; }
+static const VexMenuApiV1* gD = nullptr;
+static int32_t VEXMENU_CALL dataInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.data"); strcpy(o->name, "Data Addon"); return VEXMENU_OK; }
+static int32_t VEXMENU_CALL dataInit(const VexMenuApiV1* a) { gD = a; return VEXMENU_OK; }
+struct Saved { const VexMenuApiV1* api = nullptr; VexItem t = 0, i = 0, f = 0, l = 0, x = 0, act = 0; int gotT = -1, gotI = -1, gotL = -1, calls = 0; float gotF = -1; std::string gotX; };
 static Saved gS;
-static int32_t KEROSENE_CALL savedInfo(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.saved"); strcpy(o->name, "Saved Addon"); return KEROSENE_OK; }
-static void KEROSENE_CALL svT(void*, int32_t v) { gS.gotT = v; ++gS.calls; }
-static void KEROSENE_CALL svI(void*, int32_t v) { gS.gotI = v; ++gS.calls; }
-static void KEROSENE_CALL svL(void*, int32_t v) { gS.gotL = v; ++gS.calls; }
-static void KEROSENE_CALL svF(void*, float v) { gS.gotF = v; ++gS.calls; }
-static void KEROSENE_CALL svX(void*, const char* v) { gS.gotX = v; ++gS.calls; }
-static int32_t KEROSENE_CALL savedInit(const KeroseneApiV1* a) {
+static int32_t VEXMENU_CALL savedInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.saved"); strcpy(o->name, "Saved Addon"); return VEXMENU_OK; }
+static void VEXMENU_CALL svT(void*, int32_t v) { gS.gotT = v; ++gS.calls; }
+static void VEXMENU_CALL svI(void*, int32_t v) { gS.gotI = v; ++gS.calls; }
+static void VEXMENU_CALL svL(void*, int32_t v) { gS.gotL = v; ++gS.calls; }
+static void VEXMENU_CALL svF(void*, float v) { gS.gotF = v; ++gS.calls; }
+static void VEXMENU_CALL svX(void*, const char* v) { gS.gotX = v; ++gS.calls; }
+static int32_t VEXMENU_CALL savedInit(const VexMenuApiV1* a) {
     gS.api = a;
     void* c = a->context;
-    const KeroMenu m = a->menu_create(c, "Saved Page");
+    const VexMenu m = a->menu_create(c, "Saved Page");
     gS.t = a->add_toggle(c, m, "Saved Toggle", "", 0, svT, nullptr);
     gS.i = a->add_int(c, m, "Saved Int", "", 5, 0, 10, 1, "%d", svI, nullptr);
     gS.f = a->add_float(c, m, "Saved Float", "", 0.5f, 0.f, 1.f, 0.1f, "%.2f", svF, nullptr);
@@ -131,19 +131,19 @@ static int32_t KEROSENE_CALL savedInit(const KeroseneApiV1* a) {
     gS.l = a->add_list(c, m, "Saved List", "", o, 3, 0, svL, nullptr);
     gS.x = a->add_text_input(c, m, "Saved Text", "", "Type:", "default", svX, nullptr);
     gS.act = a->add_action(c, m, "Not Saved", "", nullptr, nullptr);
-    const KeroItem all[] = {gS.t, gS.i, gS.f, gS.l, gS.x};
-    for (KeroItem h : all) a->item_set_saved(c, h, 1);
-    if (a->item_set_saved(c, gS.act, 1) == KEROSENE_OK) return KEROSENE_ERROR;  // an action has no value to keep
-    return KEROSENE_OK;
+    const VexItem all[] = {gS.t, gS.i, gS.f, gS.l, gS.x};
+    for (VexItem h : all) a->item_set_saved(c, h, 1);
+    if (a->item_set_saved(c, gS.act, 1) == VEXMENU_OK) return VEXMENU_ERROR;  // an action has no value to keep
+    return VEXMENU_OK;
 }
-static int32_t KEROSENE_CALL failInfo(KeroseneAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.failing"); strcpy(o->name, "Failing Addon"); return KEROSENE_OK; }
+static int32_t VEXMENU_CALL failInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.failing"); strcpy(o->name, "Failing Addon"); return VEXMENU_OK; }
 static int gFailInits = 0;
-static int32_t KEROSENE_CALL failInit(const KeroseneApiV1*) { ++gFailInits; return KEROSENE_ERROR; }
+static int32_t VEXMENU_CALL failInit(const VexMenuApiV1*) { ++gFailInits; return VEXMENU_ERROR; }
 
 void simTap(int vk);
 void simType(const char* s);
 static char gTyped[200] = "";
-static void KEROSENE_CALL onTyped(void*, const char* v) { snprintf(gTyped, sizeof gTyped, "%s", v); }
+static void VEXMENU_CALL onTyped(void*, const char* v) { snprintf(gTyped, sizeof gTyped, "%s", v); }
 
 void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std::string>& logs, const std::vector<std::string>& notes) {
 #define CHECK(cond, ...) do { if (cond) { ++pass; printf("  PASS  "); } else { ++fail; printf("  FAIL  "); } printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -190,11 +190,11 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
         gA.api->item_remove(gA.api->context, gA.toggleItem);
         frames(2);
         CHECK(find(page, "Flag") < 0, "a removed item disappears");
-        CHECK(gA.api->item_set_toggle(gA.api->context, gA.toggleItem, 1) == KEROSENE_BAD_HANDLE, "a removed item's handle is refused");
-        KeroseneApiV1 other = *gA.api; other.context = nullptr;
+        CHECK(gA.api->item_set_toggle(gA.api->context, gA.toggleItem, 1) == VEXMENU_BAD_HANDLE, "a removed item's handle is refused");
+        VexMenuApiV1 other = *gA.api; other.context = nullptr;
         CHECK(other.add_action(other.context, 1, "x", "", nullptr, nullptr) == 0, "a call with a context that isn't an addon does nothing");
         int queued = 0, full = 0;
-        for (int i = 0; i < 12; ++i) { int r = gA.api->post_job(gA.api->context, "job", fakeJob, nullptr); queued += r == KEROSENE_OK; full += r == KEROSENE_QUEUE_FULL; }
+        for (int i = 0; i < 12; ++i) { int r = gA.api->post_job(gA.api->context, "job", fakeJob, nullptr); queued += r == VEXMENU_OK; full += r == VEXMENU_QUEUE_FULL; }
         CHECK(queued == 8 && full == 4, "an addon can queue 8 jobs, then gets QUEUE_FULL (%d queued, %d refused)", queued, full);
         frames(30);
         CHECK(gA.jobs == 8, "the queued jobs run on the worker fiber (%d)", gA.jobs);
@@ -210,13 +210,13 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
         { const auto& veh = models::list(models::VEHICLES);
           jobs::post("event test", [&] { Vehicle v; game::createVehicle(veh[0].key, Vector3{100.f, 200.f, 30.f}, 0.f, &v); });
           frames(40);
-          CHECK(gA.spawned == 1 && gA.spawnKind == KEROSENE_ENTITY_VEHICLE && gA.spawnModel == veh[0].key, "a vehicle Kerosene spawns is reported with its model (%d)", gA.spawned); }
+          CHECK(gA.spawned == 1 && gA.spawnKind == VEXMENU_ENTITY_VEHICLE && gA.spawnModel == veh[0].key, "a vehicle VexMenu spawns is reported with its model (%d)", gA.spawned); }
         { const auto& peds = models::list(models::PEDS);
           uint64_t key = 0; for (const auto& m : peds) if (m.state == 1) { key = m.key; break; }
           const int before = gA.spawned;
           jobs::post("event test", [&] { Ped p; game::createPed(key, Vector3{101.f, 200.f, 30.f}, 0.f, &p); });
           frames(40);
-          CHECK(gA.spawned == before + 1 && gA.spawnKind == KEROSENE_ENTITY_PED, "a ped is reported as a ped");
+          CHECK(gA.spawned == before + 1 && gA.spawnKind == VEXMENU_ENTITY_PED, "a ped is reported as a ped");
           const uint64_t was = game::modelOf(game::me());
           const int spawned0 = gA.spawned;
           jobs::post("event test", [&] { game::setPlayerModel(key); });
@@ -226,11 +226,11 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
           jobs::post("event test", [&] { game::restoreOriginal(); });
           frames(200);
           CHECK(gA.modelChanges == 2 && gA.oldModel == key && gA.newModel == was, "going back is reported too (%d)", gA.modelChanges); }
-        CHECK(gA.api->unsubscribe(gA.api->context, gA.unsubHandle) == KEROSENE_OK, "unsubscribe works");
-        CHECK(gA.api->unsubscribe(gA.api->context, gA.unsubHandle) == KEROSENE_BAD_HANDLE, "a second unsubscribe is refused");
+        CHECK(gA.api->unsubscribe(gA.api->context, gA.unsubHandle) == VEXMENU_OK, "unsubscribe works");
+        CHECK(gA.api->unsubscribe(gA.api->context, gA.unsubHandle) == VEXMENU_BAD_HANDLE, "a second unsubscribe is refused");
         ui::open(); frames(2); ui::close(); frames(2);
         CHECK(gA.opened == 1 && gA.closed == closed0 + 2, "after unsubscribing, no more events of that type (%d opened, %d closed)", gA.opened, gA.closed);
-        CHECK(gA.api->subscribe(gA.api->context, 99, fakeEvent, nullptr) == 0 && gA.api->subscribe(gA.api->context, KEROSENE_EVENT_MENU_OPENED, nullptr, nullptr) == 0,
+        CHECK(gA.api->subscribe(gA.api->context, 99, fakeEvent, nullptr) == 0 && gA.api->subscribe(gA.api->context, VEXMENU_EVENT_MENU_OPENED, nullptr, nullptr) == 0,
               "an unknown event or a missing function is refused");
         // Addon Settings: switches, saved settings, job cap.
         auto rowOf = [&](int menu, const char* label) -> int {
@@ -254,7 +254,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
         CHECK(ini.get("addon_disabled") == "test.fake", "the switched-off addon is saved by id (%s)", ini.get("addon_disabled").c_str());
         CHECK(ui::get(setId).items[rowOf(setId, "    Status") ].value() == "Off", "its status reads Off");
         flip("Fake Addon", true);
-        CHECK(gA.inits == 2 && gA.reason == KEROSENE_INIT_REENABLED, "switching it on runs init again with the re-enabled reason (%d, %u)", gA.inits, gA.reason);
+        CHECK(gA.inits == 2 && gA.reason == VEXMENU_INIT_REENABLED, "switching it on runs init again with the re-enabled reason (%d, %u)", gA.inits, gA.reason);
         const int ticksOn = gA.ticks;
         frames(3);
         CHECK(gA.ticks > ticksOn, "and it is ticked again");
@@ -269,13 +269,13 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
         flip("Addons Enabled", true);
         CHECK(gA.inits == 3 && gA.lateInits == 1, "master switch on starts the addons again (%d, %d)", gA.inits, gA.lateInits);
         util::Ini saved; saved.set("addons_enabled", "1"); saved.set("addon_disabled", "test.later"); addons::readSettings(saved);
-        addons::Module later{[](KeroseneAddonInfoV1* o) -> int32_t { fakeInfo(o); strcpy(o->id, "test.later"); return KEROSENE_OK; }, lateInit, nullptr, 0x7300, "later.asi"};
+        addons::Module later{[](VexMenuAddonInfoV1* o) -> int32_t { fakeInfo(o); strcpy(o->id, "test.later"); return VEXMENU_OK; }, lateInit, nullptr, 0x7300, "later.asi"};
         CHECK(addons::load(later) && gA.lateInits == 1, "an id saved as switched off stays off when it is found");
         saved.set("addon_disabled", ""); saved.set("addon_job_cap", "99"); addons::readSettings(saved);
         addons::writeSettings(ini);
         CHECK(ini.get("addon_job_cap") == "16", "the job cap is clamped to 16 (%s)", ini.get("addon_job_cap").c_str());
         { const int lim = ui::get(setId).items[rowOf(setId, "Limits")].target; ui::push(lim); auto& it = ui::get(lim).items[rowOf(lim, "Max Pending Jobs")]; *it.i = 2; it.fn(); ui::pop(); }
-        { int q = 0; for (int i = 0; i < 5; ++i) q += gA.api->post_job(gA.api->context, "job", fakeJob, nullptr) == KEROSENE_OK; CHECK(q == 2, "a job cap of 2 allows 2 jobs (%d)", q); }
+        { int q = 0; for (int i = 0; i < 5; ++i) q += gA.api->post_job(gA.api->context, "job", fakeJob, nullptr) == VEXMENU_OK; CHECK(q == 2, "a job cap of 2 allows 2 jobs (%d)", q); }
         frames(10);
         ui::pop(); ui::pop();
         // Fault guard: a faulting addon is counted, then switched off.
@@ -334,26 +334,26 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             CHECK(gM.bigList == 0 && gM.okList != 0, "a list of 129 options is refused, 128 is fine");
             CHECK(*it[rowOf2(mpage, "Many")].i == 127, "a list's initial index is clamped");
             CHECK(gM.menus33 == 29, "an addon can have 32 pages (%d more made)", gM.menus33);
-            CHECK(gM.api->item_set_float(gM.api->context, gM.fl, 5.f) == KEROSENE_OK && *ui::get(mpage).items[rowOf2(mpage, "Float")].f == 1.f, "a float set from code is clamped");
-            CHECK(gM.api->item_set_toggle(gM.api->context, gM.fl, 1) == KEROSENE_BAD_HANDLE, "setting the wrong kind of value is refused");
+            CHECK(gM.api->item_set_float(gM.api->context, gM.fl, 5.f) == VEXMENU_OK && *ui::get(mpage).items[rowOf2(mpage, "Float")].f == 1.f, "a float set from code is clamped");
+            CHECK(gM.api->item_set_toggle(gM.api->context, gM.fl, 1) == VEXMENU_BAD_HANDLE, "setting the wrong kind of value is refused");
             ui::pop(); ui::pop();
             // 128 items shown at once; removing one frees a place (a list that changes often must not run out).
-            KeroItem first = 0; int added = 0;
-            for (int i = 0; i < 140; ++i) { KeroItem h = gM.api->add_action(gM.api->context, gM.many, "row", "", nullptr, nullptr); if (!first) first = h; added += h != 0; }
+            VexItem first = 0; int added = 0;
+            for (int i = 0; i < 140; ++i) { VexItem h = gM.api->add_action(gM.api->context, gM.many, "row", "", nullptr, nullptr); if (!first) first = h; added += h != 0; }
             CHECK(added == 128, "128 items fit on a page, then no more (%d)", added);
-            CHECK(gM.api->item_remove(gM.api->context, first) == KEROSENE_OK && gM.api->add_action(gM.api->context, gM.many, "again", "", nullptr, nullptr) != 0, "a removed item frees a place");
+            CHECK(gM.api->item_remove(gM.api->context, first) == VEXMENU_OK && gM.api->add_action(gM.api->context, gM.many, "again", "", nullptr, nullptr) != 0, "a removed item frees a place");
             int cycles = 0;
-            for (int i = 0; i < 5000; ++i) { KeroItem h = gM.api->add_action(gM.api->context, gM.m2, "cycle", "", nullptr, nullptr); if (!h) break; gM.api->item_remove(gM.api->context, h); ++cycles; }
+            for (int i = 0; i < 5000; ++i) { VexItem h = gM.api->add_action(gM.api->context, gM.m2, "cycle", "", nullptr, nullptr); if (!h) break; gM.api->item_remove(gM.api->context, h); ++cycles; }
             CHECK(cycles == 4096, "adding and removing an item works 4096 times on a page, then it must be reused (%d)", cycles);
             // Dynamic pages: a full page is emptied with menu_clear, items can be hidden, described again.
             CHECK(gM.api->add_action(gM.api->context, gM.m2, "full", "", nullptr, nullptr) == 0, "a page with every slot used takes no more");
-            const KeroItem keep = gM.api->add_action(gM.api->context, gM.many, "x", "", nullptr, nullptr);
-            CHECK(gM.api->menu_clear(gM.api->context, gM.m2) == KEROSENE_OK, "menu_clear works");
-            const KeroItem a1 = gM.api->add_action(gM.api->context, gM.m2, "Alpha", "first", nullptr, nullptr);
-            const KeroItem a2 = gM.api->add_action(gM.api->context, gM.m2, "Beta", "second", nullptr, nullptr);
+            const VexItem keep = gM.api->add_action(gM.api->context, gM.many, "x", "", nullptr, nullptr);
+            CHECK(gM.api->menu_clear(gM.api->context, gM.m2) == VEXMENU_OK, "menu_clear works");
+            const VexItem a1 = gM.api->add_action(gM.api->context, gM.m2, "Alpha", "first", nullptr, nullptr);
+            const VexItem a2 = gM.api->add_action(gM.api->context, gM.m2, "Beta", "second", nullptr, nullptr);
             CHECK(a1 != 0 && a2 != 0, "and the page takes items again");
             gM.api->menu_clear(gM.api->context, gM.m2);
-            CHECK(gM.api->item_remove(gM.api->context, a1) == KEROSENE_BAD_HANDLE && gM.api->item_set_label(gM.api->context, a2, "no") == KEROSENE_BAD_HANDLE, "the handles of cleared items stop working");
+            CHECK(gM.api->item_remove(gM.api->context, a1) == VEXMENU_BAD_HANDLE && gM.api->item_set_label(gM.api->context, a2, "no") == VEXMENU_BAD_HANDLE, "the handles of cleared items stop working");
             CHECK(gM.api->add_action(gM.api->context, gM.m2, "again", "", nullptr, nullptr) != a1, "and a new item doesn't get an old handle");
             (void)keep;
             ui::push(pageId);
@@ -361,8 +361,8 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             ui::push(mp);
             const int second = ui::get(mp).items[rowOf2(mp, "To second")].target;
             ui::push(second);
-            const KeroItem row1 = gM.api->add_action(gM.api->context, gM.m2, "Row One", "one", nullptr, nullptr);
-            const KeroItem row2 = gM.api->add_toggle(gM.api->context, gM.m2, "Row Two", "two", 0, nullptr, nullptr);
+            const VexItem row1 = gM.api->add_action(gM.api->context, gM.m2, "Row One", "one", nullptr, nullptr);
+            const VexItem row2 = gM.api->add_toggle(gM.api->context, gM.m2, "Row Two", "two", 0, nullptr, nullptr);
             frames(2);
             CHECK(rowOf2(second, "Row One") >= 0 && rowOf2(second, "Row Two") >= 0 && rowOf2(second, "again") >= 0, "new items show on the page that is open");
             gM.api->item_set_visible(gM.api->context, row1, 0);
@@ -385,7 +385,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             frames(40);
             gM.api->notify(gM.api->context, "later");
             CHECK(notes.size() == n0 + 2, "and the next one a moment later shows");
-            for (int i = 0; i < 100; ++i) gM.api->log(gM.api->context, KEROSENE_LOG_INFO, "spam line");
+            for (int i = 0; i < 100; ++i) gM.api->log(gM.api->context, VEXMENU_LOG_INFO, "spam line");
             { int n = 0; for (auto& l : logs) n += l.find("addon test.misc: spam line") != std::string::npos; CHECK(n == 40, "100 log lines in one go write 40 (%d)", n); }
             // A hidden first page leaves the Addons page without a link; unregistering stops everything.
             ui::push(pageId);
@@ -395,7 +395,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             CHECK(ui::get(pageId).items[rowOf2(pageId, "Misc Addon")].type == ui::Type::Info, "a hidden first page is not linked");
             ui::pop();
             gM.unregisterResult = gM.api->unregister_addon(gM.api->context);
-            CHECK(gM.unregisterResult == KEROSENE_OK && gM.api->add_action(gM.api->context, gM.m2, "x", "", nullptr, nullptr) == 0, "after unregister_addon nothing is accepted");
+            CHECK(gM.unregisterResult == VEXMENU_OK && gM.api->add_action(gM.api->context, gM.m2, "x", "", nullptr, nullptr) == 0, "after unregister_addon nothing is accepted");
             ui::push(pageId);
             CHECK(ui::get(pageId).items[rowOf2(pageId, "Misc Addon")].value() == "gone", "and the Addons page says it is gone");
             ui::pop();
@@ -426,7 +426,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
                   rowOf2(limId, "Max Event Subscriptions") >= 0 && rowOf2(limId, "Max Queued Events") >= 0 && rowOf2(limId, "Notification Interval") >= 0 && rowOf2(limId, "Log Lines Per 10 s") >= 0,
                   "Addon Settings > Limits has every limit");
             setLimit("Max Items Per Page", 8);
-            const KeroMenu lm = gA.api->menu_create(gA.api->context, "Limit test");
+            const VexMenu lm = gA.api->menu_create(gA.api->context, "Limit test");
             int made = 0;
             for (int i = 0; i < 12; ++i) made += gA.api->add_action(gA.api->context, lm, "row", "", nullptr, nullptr) != 0;
             CHECK(made == 8, "Max Items Per Page 8: eight items fit (%d)", made);
@@ -434,13 +434,13 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             setLimit("Max Pages Per Addon", 1);
             CHECK(gA.api->menu_create(gA.api->context, "one more") == 0, "Max Pages Per Addon 1: no more pages");
             setLimit("Max Event Subscriptions", 1);
-            CHECK(gA.api->subscribe(gA.api->context, KEROSENE_EVENT_MENU_OPENED, fakeEvent, nullptr) == 0, "Max Event Subscriptions 1: no more subscriptions");
+            CHECK(gA.api->subscribe(gA.api->context, VEXMENU_EVENT_MENU_OPENED, fakeEvent, nullptr) == 0, "Max Event Subscriptions 1: no more subscriptions");
             setLimit("Notification Interval", 0);
             const size_t n0 = notes.size();
             for (int i = 0; i < 10; ++i) gA.api->notify(gA.api->context, "free");
             CHECK(notes.size() == n0 + 10, "Notification Interval 0: every notification shows (%zu)", notes.size() - n0);
             setLimit("Log Lines Per 10 s", 5);
-            for (int i = 0; i < 50; ++i) gA.api->log(gA.api->context, KEROSENE_LOG_INFO, "limited line");
+            for (int i = 0; i < 50; ++i) gA.api->log(gA.api->context, VEXMENU_LOG_INFO, "limited line");
             { int n = 0; for (auto& l : logs) n += l.find("addon test.fake: limited line") != std::string::npos; CHECK(n == 5, "Log Lines Per 10 s 5: five lines written (%d)", n); }
             { util::Ini x; x.set("addon_max_items", "99999"); x.set("addon_max_pages", "0"); x.set("addon_max_subscriptions", "-4"); x.set("addon_max_events", "1"); x.set("addon_notify_ms", "999999"); x.set("addon_log_lines", "0");
               addons::readSettings(x); util::Ini o; addons::writeSettings(o);
@@ -501,29 +501,29 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
         // The data folder.
         {
             char dir[512] = {};
-            CHECK(gA.api->get_data_dir(gA.api->context, dir, sizeof dir) == KEROSENE_OK, "get_data_dir answers");
+            CHECK(gA.api->get_data_dir(gA.api->context, dir, sizeof dir) == VEXMENU_OK, "get_data_dir answers");
             const std::string d = dir;
             CHECK(d.find("addons\\test.fake\\") != std::string::npos && d.back() == '\\', "it is the addon's own folder (%s)", dir);
             char tiny[6] = "zzzzz";
-            CHECK(gA.api->get_data_dir(gA.api->context, tiny, sizeof tiny) == KEROSENE_LIMIT && tiny[0] == 0, "a buffer that is too small is refused");
-            CHECK(gA.api->get_data_dir(gA.api->context, nullptr, 10) == KEROSENE_BAD_ARG, "no buffer is refused");
+            CHECK(gA.api->get_data_dir(gA.api->context, tiny, sizeof tiny) == VEXMENU_LIMIT && tiny[0] == 0, "a buffer that is too small is refused");
+            CHECK(gA.api->get_data_dir(gA.api->context, nullptr, 10) == VEXMENU_BAD_ARG, "no buffer is refused");
             addons::Module dots{dotsInfo, fakeInit, nullptr, 0x7600, "dots.asi"}, dots2{dotsInfo2, fakeInit, nullptr, 0x7700, "dots2.asi"};
             CHECK(!addons::load(dots) && !addons::load(dots2), "an id that could leave the folder (.. or a..b) is refused");
         }
         // More events and the state query.
         {
-            addons::event(KEROSENE_EVENT_EFFECTS_OFF); addons::event(KEROSENE_EVENT_DATA_RELOADED);
+            addons::event(VEXMENU_EVENT_EFFECTS_OFF); addons::event(VEXMENU_EVENT_DATA_RELOADED);
             addons::teleported(Vector3{12.f, 3.f, 4.f}, false);
             frames(2);
             CHECK(gOff == 1 && gReload == 1 && gTele == 1 && gTeleX == 12.f, "effects off, data reloaded and teleported events arrive (%d %d %d)", gOff, gReload, gTele);
             ui::settings.cleanMode = true; frames(2);
-            CHECK(gClean == 1 && (gA.api->get_state(gA.api->context) & KEROSENE_STATE_CLEAN_MODE), "clean mode on: event and state flag");
+            CHECK(gClean == 1 && (gA.api->get_state(gA.api->context) & VEXMENU_STATE_CLEAN_MODE), "clean mode on: event and state flag");
             ui::settings.cleanMode = false; frames(2);
-            CHECK(gClean == 0 && !(gA.api->get_state(gA.api->context) & KEROSENE_STATE_CLEAN_MODE), "clean mode off: event and flag cleared");
+            CHECK(gClean == 0 && !(gA.api->get_state(gA.api->context) & VEXMENU_STATE_CLEAN_MODE), "clean mode off: event and flag cleared");
             ui::close(); frames(2);
-            CHECK(!(gA.api->get_state(gA.api->context) & KEROSENE_STATE_MENU_OPEN), "the state says the menu is closed");
+            CHECK(!(gA.api->get_state(gA.api->context) & VEXMENU_STATE_MENU_OPEN), "the state says the menu is closed");
             ui::open(); frames(2);
-            CHECK(gA.api->get_state(gA.api->context) & KEROSENE_STATE_MENU_OPEN, "and open");
+            CHECK(gA.api->get_state(gA.api->context) & VEXMENU_STATE_MENU_OPEN, "and open");
         }
         // Vehicles, peds and scenarios from addons.
         {
@@ -537,12 +537,12 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             char dir[512] = {};
             gD->get_data_dir(gD->context, dir, sizeof dir);
             {
-                const KeroMenu hm = gD->menu_create(gD->context, "Heading test");
+                const VexMenu hm = gD->menu_create(gD->context, "Heading test");
                 gD->add_header(gD->context, hm, "Section");
                 gD->add_header(gD->context, hm, "");
                 gD->add_header(gD->context, hm, nullptr);
                 gD->add_action(gD->context, hm, "Item", "", nullptr, nullptr);
-                const KeroItem nameItem = gD->add_text_input(gD->context, hm, "Name", "A name.", "Type a name:", "", onTyped, nullptr);
+                const VexItem nameItem = gD->add_text_input(gD->context, hm, "Name", "A name.", "Type a name:", "", onTyped, nullptr);
                 ui::push(pageId);
                 const int pg = ui::get(pageId).items[rowOf2(pageId, "Data Addon")].target;
                 ui::push(pg);
@@ -557,7 +557,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
                 simType("ab"); simTap(VK_RETURN); frames(2);
                 CHECK(std::string(gTyped) == "ab" && ui::get(pg).items[rowOf2(pg, "Name")].value() == "ab", "the typed text reaches the addon and is shown (%s)", gTyped);
                 gTyped[0] = 0;
-                CHECK(gD->item_set_text(gD->context, nameItem, "set by code") == KEROSENE_OK && gD->item_set_text(gD->context, nameItem, nullptr) == KEROSENE_BAD_HANDLE, "item_set_text changes the text");
+                CHECK(gD->item_set_text(gD->context, nameItem, "set by code") == VEXMENU_OK && gD->item_set_text(gD->context, nameItem, nullptr) == VEXMENU_BAD_HANDLE, "item_set_text changes the text");
                 frames(2);
                 CHECK(ui::get(pg).items[rowOf2(pg, "Name")].value() == "set by code" && gTyped[0] == 0, "and doesn't call the addon");
                 ui::get(pg).items[rowOf2(pg, "Name")].fn();
@@ -566,7 +566,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
                 ui::pop(); ui::pop();
             }
             {   // A text input far down a long page (past the first block of the item list) still reaches the addon.
-                const KeroMenu lp = gD->menu_create(gD->context, "Long page");
+                const VexMenu lp = gD->menu_create(gD->context, "Long page");
                 for (int i = 0; i < 70; ++i) gD->add_action(gD->context, lp, "filler", "", nullptr, nullptr);
                 gD->add_text_input(gD->context, lp, "Deep Name", "", nullptr, "", onTyped, nullptr);
                 gD->add_link(gD->context, gD->menu_create(gD->context, "unused"), "x", "", lp);
@@ -590,14 +590,14 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             write("peds.txt", "Crowd|fileped\n");
             write("scenarios.txt", "File Scenario|0x4242\n");
             write("locations.txt", "P1|100|200|0|Leonida|Vice|Cafes||\"File Cafe\"|Downtown\nbroken|1|2\n");
-            CHECK(gD->add_location(gD->context, "Api Spot", 10.f, 20.f, 0.f, "Leonida", nullptr, "Spots") == KEROSENE_OK, "add_location accepts a place");
-            CHECK(gD->add_location(gD->context, "bad|name", 1.f, 2.f, 3.f, nullptr, nullptr, nullptr) == KEROSENE_BAD_ARG && gD->add_location(gD->context, "Nan", NAN, 2.f, 3.f, nullptr, nullptr, nullptr) == KEROSENE_BAD_ARG, "a bad name or a NaN position is refused");
-            CHECK(gD->add_data(gD->context, KEROSENE_DATA_VEHICLE, "Garage", "apicar", 0) == KEROSENE_OK, "add_data accepts a vehicle");
-            CHECK(gD->add_data(gD->context, KEROSENE_DATA_PED, nullptr, "apiped", 0xAB) == KEROSENE_OK, "a ped without a category");
-            CHECK(gD->add_data(gD->context, KEROSENE_DATA_SCENARIO, nullptr, "Api Scenario", 0x77) == KEROSENE_OK, "a scenario");
-            CHECK(gD->add_data(gD->context, 9, "x", "y", 0) == KEROSENE_BAD_ARG && gD->add_data(gD->context, 0, "a|b", "y", 0) == KEROSENE_BAD_ARG &&
-                  gD->add_data(gD->context, 0, "c", "bad|name", 0) == KEROSENE_BAD_ARG && gD->add_data(gD->context, 0, "c", "", 0) == KEROSENE_BAD_ARG &&
-                  gD->add_data(gD->context, 0, "c", nullptr, 0) == KEROSENE_BAD_ARG, "a bad kind, a | in a name or no name is refused");
+            CHECK(gD->add_location(gD->context, "Api Spot", 10.f, 20.f, 0.f, "Leonida", nullptr, "Spots") == VEXMENU_OK, "add_location accepts a place");
+            CHECK(gD->add_location(gD->context, "bad|name", 1.f, 2.f, 3.f, nullptr, nullptr, nullptr) == VEXMENU_BAD_ARG && gD->add_location(gD->context, "Nan", NAN, 2.f, 3.f, nullptr, nullptr, nullptr) == VEXMENU_BAD_ARG, "a bad name or a NaN position is refused");
+            CHECK(gD->add_data(gD->context, VEXMENU_DATA_VEHICLE, "Garage", "apicar", 0) == VEXMENU_OK, "add_data accepts a vehicle");
+            CHECK(gD->add_data(gD->context, VEXMENU_DATA_PED, nullptr, "apiped", 0xAB) == VEXMENU_OK, "a ped without a category");
+            CHECK(gD->add_data(gD->context, VEXMENU_DATA_SCENARIO, nullptr, "Api Scenario", 0x77) == VEXMENU_OK, "a scenario");
+            CHECK(gD->add_data(gD->context, 9, "x", "y", 0) == VEXMENU_BAD_ARG && gD->add_data(gD->context, 0, "a|b", "y", 0) == VEXMENU_BAD_ARG &&
+                  gD->add_data(gD->context, 0, "c", "bad|name", 0) == VEXMENU_BAD_ARG && gD->add_data(gD->context, 0, "c", "", 0) == VEXMENU_BAD_ARG &&
+                  gD->add_data(gD->context, 0, "c", nullptr, 0) == VEXMENU_BAD_ARG, "a bad kind, a | in a name or no name is refused");
             frames(2);
             CHECK(count(models::VEHICLES, "Data Addon: Garage", "apicar") == 1, "a vehicle shows under \"Addon: Category\"");
             CHECK(count(models::PEDS, "Data Addon: Other", "apiped") == 1, "a ped without a category goes to Other");

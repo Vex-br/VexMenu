@@ -1,4 +1,4 @@
-// Kerosene - wardrobe: the story characters' clothing, hair and cosmetics through the game's own inventory.
+// VexMenu - wardrobe: the story characters' clothing, hair and cosmetics through the game's own inventory.
 //
 // GTA VI keeps Jason's and Lucia's clothes as inventory items (the same item database the shops sell from):
 //   root ─ character (item 0x4F31C2D3, one per story character) ─ wardrobe (0x350BCC77 in slot 0x3DABBFA7)
@@ -14,7 +14,7 @@
 //
 // Translations (0.10.0): item, category and notification text in the selected language, by xuanwoa
 // (github.com/xuanwoa, pull request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <algorithm>
 #include <map>
@@ -255,7 +255,7 @@ std::string wornIn(int cat) {
     return out;
 }
 
-// Outfits: lists of worn item ids per character, in Kerosene\outfits.ini.
+// Outfits: lists of worn item ids per character, in VexMenu\outfits.ini.
 std::wstring outfitsPath() { return util::dataDir() + L"outfits.ini"; }
 void saveOutfits(const util::Ini& ini) {
     util::Ini clean;  // only jason_* / lucia_* / model.* keys (an early 0.4.0 build wrote its header without a newline)
@@ -265,7 +265,7 @@ void saveOutfits(const util::Ini& ini) {
             k.find(' ') == std::string::npos && !kv.second.empty())
             clean.set(k, kv.second);
     }
-    clean.save(outfitsPath(), "# Kerosene saved outfits: jason_N / lucia_N: the item ids each story character wears (Wardrobe > Outfits);\n"
+    clean.save(outfitsPath(), "# VexMenu saved outfits: jason_N / lucia_N: the item ids each story character wears (Wardrobe > Outfits);\n"
                               "# slot.N = model|outfit: an outfit of any ped, with its model (0.10.0; see docs/DEVELOPING.md)\n");
 }
 void clearStoryOutfit();
@@ -273,9 +273,9 @@ uint32_t charHash();
 enum class Look { Failed, Live, Respawned, Saved, NotHere };
 Look finishLook(bool keepStory, const std::vector<uint32_t>& wentOn, const std::vector<uint32_t>& cameOff);
 std::string g_lookWhy;  // why the last change couldn't be shown
-// A story outfit: the wardrobe items worn, as hex ids, and (0.10.0) "live:ID" for each piece Kerosene put on the live
+// A story outfit: the wardrobe items worn, as hex ids, and (0.10.0) "live:ID" for each piece VexMenu put on the live
 // look because the game wouldn't add it to the wardrobe. Without those a saved outfit lost every such piece.
-std::vector<std::pair<uint32_t, uint32_t>> storyLivePieces();       // {item, category} Kerosene put on the live look
+std::vector<std::pair<uint32_t, uint32_t>> storyLivePieces();       // {item, category} VexMenu put on the live look
 void storyLiveWear(uint32_t id, std::string name);                  // worker fiber
 void takeOffPed(const Ped p, const std::string who, const uint32_t item, const uint32_t cat, const std::string name);
 std::set<uint32_t> g_giveRefused;  // asked once per session: the give wait is 2 s
@@ -337,7 +337,7 @@ void applyList(const std::string& list, std::string what) {
             WAIT(0);
         }
         const Look look = finishLook(false, wentOn, cameOff);
-        // The live look: Kerosene's pieces the outfit doesn't have off, the outfit's own on.
+        // The live look: VexMenu's pieces the outfit doesn't have off, the outfit's own on.
         int liveOn = 0;
         if (look == Look::Live || look == Look::Respawned) {
             const Ped sp = storyPed();
@@ -821,7 +821,7 @@ void addCategories(ui::Menu& m, int group) {
 //   - Wearing Now reads every piece (item, category, and its key from the game's record of it) and takes one off by
 //     its item (RemoveMetaPedItem);
 //   - a piece goes on after the game loaded it (key, request, poll), with what it covers taken off first;
-//   - before Kerosene's first change to a ped its look is saved (keys), so Put Clothes Back can put it back exactly;
+//   - before VexMenu's first change to a ped its look is saved (keys), so Put Clothes Back can put it back exactly;
 //   - outfits are lists of keys per model name; Dress Like Me copies keys from one ped to another.
 // Whose look: the ped you control (Wardrobe, followed through model changes) or the NPC Inspector's ped. Per-ped state
 // is keyed by the ped's handle and checked against its model, and dropped when the ped is gone.
@@ -843,17 +843,17 @@ struct PedState {
     Ped ped;
     uint64_t model = 0;
     bool snapped = false;
-    std::vector<Saved> original;    // the look before Kerosene's first change
-    std::vector<uint32_t> added;    // pieces Kerosene put on (shown as such in Wearing Now)
+    std::vector<Saved> original;    // the look before VexMenu's first change
+    std::vector<uint32_t> added;    // pieces VexMenu put on (shown as such in Wearing Now)
     bool keep = false;              // Stay Undressed for this NPC (you: g_keep)
-    int look = -1;                  // the character look Kerosene last put on it (looks.cpp; -1 none since)
-    int originalLook = -1;          // the character look it wore before Kerosene's first change, when known (-1 not known)
+    int look = -1;                  // the character look VexMenu last put on it (looks.cpp; -1 none since)
+    int originalLook = -1;          // the character look it wore before VexMenu's first change, when known (-1 not known)
     double keepNext = 0, keepWin = 0;
     int keepCount = 0;
 };
 // By the whole ped handle (std::map: a toggle keeps a pointer to an entry's keep). Not by its first half alone: in this
 // build that half is the same for every ped of a session (2026-12-09), so all peds shared one state and each ped
-// touched (a Saved NPCs helper too) wiped the last one's: the look Kerosene put on, the clothes to put back.
+// touched (a Saved NPCs helper too) wiped the last one's: the look VexMenu put on, the clothes to put back.
 using PedKey = std::pair<uint64_t, uint64_t>;
 inline PedKey pedKey(const Ped& p) { return {p.a, p.b}; }
 std::map<PedKey, PedState> g_peds;
@@ -881,7 +881,7 @@ PedState& stateOf(const Ped& p) {
     return st;
 }
 std::vector<uint32_t>& addedOn(const Ped& p) { return stateOf(p).added; }
-// The character look Kerosene last put on p, -1 none (read without making a state for the ped).
+// The character look VexMenu last put on p, -1 none (read without making a state for the ped).
 int lastLook(const Ped& p) {
     const auto it = g_peds.find(pedKey(p));
     return it != g_peds.end() && it->second.ped == p && it->second.model == game::modelOf(p) ? it->second.look : -1;
@@ -951,8 +951,8 @@ std::string pieceName(uint32_t item, uint32_t cat) {
 }
 
 // What a ped wears, one row per piece (the game's alt / proxy copies of a piece share its item), body and face left out.
-// Only clothing, accessories, hair and beards (metaped::listable), catalog pieces, and pieces Kerosene put on: a piece in
-// a category Kerosene doesn't know may be part of the body (0.10.0: in game, 2026-12-08, cs_mandy's skin parts were
+// Only clothing, accessories, hair and beards (metaped::listable), catalog pieces, and pieces VexMenu put on: a piece in
+// a category VexMenu doesn't know may be part of the body (0.10.0: in game, 2026-12-08, cs_mandy's skin parts were
 // listed here, and taking one off left a hole in her), so it's never offered, taken off, saved or copied.
 struct Piece { uint32_t item, cat; metaped::PieceKey key; bool keyed; };
 std::vector<Piece> piecesOn(const Ped& p, std::string* why = nullptr) {
@@ -975,7 +975,7 @@ std::vector<Piece> piecesOn(const Ped& p, std::string* why = nullptr) {
     return out;
 }
 
-// The pieces each character look of a model was seen to put on (items, sorted), learned whenever Kerosene puts a look
+// The pieces each character look of a model was seen to put on (items, sorted), learned whenever VexMenu puts a look
 // on. A story model's own pieces have no key the game keeps (in game, 2026-12-08: cs_mandy's 34 pieces, none keyed), so
 // they can't be put back one by one; Put Clothes Back puts such a ped back into the look it wore instead (0.10.0).
 std::map<uint64_t, std::map<int, std::vector<uint32_t>>> g_lookItems;  // model key -> look -> its items
@@ -998,7 +998,7 @@ std::vector<uint32_t> originalItems(const PedState& st) {
     return v;
 }
 
-// Before Kerosene's first change to a ped: remember its look (Put Clothes Back).
+// Before VexMenu's first change to a ped: remember its look (Put Clothes Back).
 void snapshot(const Ped& p) {
     PedState& st = stateOf(p);
     if (st.snapped) return;
@@ -1220,7 +1220,7 @@ void stripPed(const Ped p, const std::string who) {
 void restorePed(const Ped p, const std::string who) {
     if (!alive(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
     PedState& st = stateOf(p);
-    if (!st.snapped) return util::notify(i18n::tr("%s is in its own clothes: Kerosene hasn't changed them").c_str(), who.c_str());
+    if (!st.snapped) return util::notify(i18n::tr("%s is in its own clothes: VexMenu hasn't changed them").c_str(), who.c_str());
     const std::vector<Saved> original = st.original;
     const uint64_t model = st.model;
     int originalLook = st.originalLook >= 0 ? st.originalLook : knownLook(model, originalItems(st));
@@ -1283,7 +1283,7 @@ void restorePed(const Ped p, const std::string who) {
 }
 
 void learnLook(const Ped& p, int index);
-// ---- Outfits for any ped: Kerosene\outfits.ini, "slot.N = <model name>|<outfit>" (0.10.0) -----------------------------
+// ---- Outfits for any ped: VexMenu\outfits.ini, "slot.N = <model name>|<outfit>" (0.10.0) -----------------------------
 // Ten slots for any model, shown on every Outfits page (the Wardrobe as a model, NPC Inspector > Clothing, Spawner >
 // Clothing) and on Jason's and Lucia's: wearing one of another model makes the ped that model first (you become it; an
 // NPC is swapped for one of that model where it stands), then dresses it, so a slot is a whole character.
@@ -1402,7 +1402,7 @@ Outfit capture(const Ped& p, bool sameModelLook = true) {
     const auto sigs = g_lookItems.find(model);
     const std::vector<uint32_t>* sig = nullptr;
     if (sameModelLook && !loose.empty() && sigs != g_lookItems.end()) {
-        // the look it wears: the one Kerosene put on last, else the one holding all its keyless pieces (most in common)
+        // the look it wears: the one VexMenu put on last, else the one holding all its keyless pieces (most in common)
         const int last = lastLook(p);
         const auto it = sigs->second.find(last);
         if (it != sigs->second.end()) o.look = last, sig = &it->second;
@@ -1571,7 +1571,7 @@ void replaceIn(const Ped old, uint64_t model, const Outfit o, const std::string 
 }
 
 // What look `index` of p's model put on (read just after it went on): kept for Put Clothes Back, and any ped of that
-// model whose look before Kerosene's first change turns out to be this one is marked as wearing it then.
+// model whose look before VexMenu's first change turns out to be this one is marked as wearing it then.
 void learnLook(const Ped& p, int index) {
     std::vector<uint32_t> items;
     for (const Piece& q : piecesOn(p)) items.push_back(q.item);
@@ -1587,7 +1587,7 @@ void learnLook(const Ped& p, int index) {
 }
 
 // Worker fiber: p in look `index` of its own model (Character Looks, looks.cpp: pull request #26), through the game's
-// own dressing. The look before Kerosene's first change is saved first, so Put Clothes Back undoes it.
+// own dressing. The look before VexMenu's first change is saved first, so Put Clothes Back undoes it.
 void lookOnPed(const Ped p, const std::string who, const int index) {
     if (!alive(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
     snapshot(p);
@@ -1604,7 +1604,7 @@ void lookOnPed(const Ped p, const std::string who, const int index) {
     const bool shows = !seen || settle(p, before, &after);
     if (!game::exists(p)) return util::notify(i18n::tr("%s is gone").c_str(), who.c_str());
     PedState& st = stateOf(p);
-    st.added.clear();  // the whole look took the place of the pieces Kerosene had put on
+    st.added.clear();  // the whole look took the place of the pieces VexMenu had put on
     st.look = index;
     learnLook(p, index);
     util::log("wardrobe: %s in look %d after %.1f s: look %zu -> %zu components, %s", who.c_str(), index, util::now() - t0, before.size(), after.size(),
@@ -1693,7 +1693,7 @@ void wearSlot(int slot) {
     jobs::post((i18n::tr("Changing model to") + " " + slotWho(s)).c_str(), [q, model, o, what] { replaceIn(q, model, o, what); });
 }
 
-// The look Kerosene last put on the page's ped, for the rows' values: read at most four times a second, not per row.
+// The look VexMenu last put on the page's ped, for the rows' values: read at most four times a second, not per row.
 int liveLastLook() {
     static double at = 0;
     static Ped who;
@@ -1792,7 +1792,7 @@ void liveRows(ui::Menu& m) {
                      jobs::post(i18n::tr("Taking clothes off").c_str(), [p, who] { stripPed(p, who); });
                  }).exp();
     }
-    m.action(i18n::tr("Put Clothes Back"), i18n::tr("Back in the clothes this ped wore before Kerosene's first change: what wasn't there comes off, what "
+    m.action(i18n::tr("Put Clothes Back"), i18n::tr("Back in the clothes this ped wore before VexMenu's first change: what wasn't there comes off, what "
              "was there goes on again, the game's own pieces included."),
              [] {
                  Ped q;
@@ -1893,11 +1893,11 @@ void buildLiveMenus() {
         const std::vector<uint32_t>& mine = addedOn(p);
         for (const Piece& q : on) {
             const std::string l = pieceName(q.item, q.cat);
-            const bool byKerosene = std::find(mine.begin(), mine.end(), q.item) != mine.end();
+            const bool byVexMenu = std::find(mine.begin(), mine.end(), q.item) != mine.end();
             const uint32_t item = q.item, cat = q.cat;
             m.action(l, util::fmt(i18n::tr("%s. Select to take it off. Item 0x%08X.").c_str(), metaped::name(q.cat).c_str(), q.item),
                      [item, cat, l] { liveOff(item, cat, l); })
-                .val([byKerosene] { return i18n::tr(byKerosene ? "Put On" : "Own"); });
+                .val([byVexMenu] { return i18n::tr(byVexMenu ? "Put On" : "Own"); });
         }
     };
     // Character Looks (0.10.0, pull request #26 by dschmidt10): the model's own looks, any one of them on the ped.
@@ -1949,7 +1949,7 @@ void buildLiveMenus() {
         util::Ini ini;
         ini.load(outfitsPath());
         if (migrateOutfits(ini)) saveOutfits(ini);
-        m.action(i18n::tr("Original Look"), i18n::tr("Put Clothes Back: what this ped wore before Kerosene's first change."), [] {
+        m.action(i18n::tr("Original Look"), i18n::tr("Put Clothes Back: what this ped wore before VexMenu's first change."), [] {
             Ped q;
             std::string who;
             if (liveReady(&q, &who)) jobs::post(i18n::tr("Putting clothes back").c_str(), [q, who] { restorePed(q, who); });
@@ -2167,7 +2167,7 @@ int buildMenu() {
                 const std::string l = label(c);
                 if (!f.empty() && util::lower(l).find(f) == std::string::npos) continue;
                 const uint32_t idv = c.id;
-                m.action(l, util::fmt(i18n::tr("Put on by Kerosene, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), idv),
+                m.action(l, util::fmt(i18n::tr("Put on by VexMenu, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), idv),
                          [idv, liveCat, l] { storyLiveOff(idv, liveCat, l); })
                     .val([] { return i18n::tr("Wearing"); });
                 continue;
@@ -2195,7 +2195,7 @@ int buildMenu() {
             const CatItem* c = catalog(item);
             const std::string l = c ? label(*c) : util::fmt("Item %08X", item);
             const uint32_t it = item, ct = cat;
-            m.action(l, util::fmt(i18n::tr("Put on by Kerosene, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), item),
+            m.action(l, util::fmt(i18n::tr("Put on by VexMenu, not in the wardrobe (the game wouldn't add it). Select to take it off. Item 0x%08X.").c_str(), item),
                      [it, ct, l] { storyLiveOff(it, ct, l); })
                 .val([] { return i18n::tr("Put On"); });
         }
@@ -2383,7 +2383,7 @@ int testPedState(const Ped& p, int what) {  // 0 saved pieces, 1 added pieces, 2
 // the outfit code above instead of the pull request's own: it kept one outfit hash per NPC (read through an unnamed
 // native) and asked the game's outfit task for it again, so an NPC wearing a mix of pieces, which has no such hash,
 // came back in its model's default clothes. Here the outfit is every piece by its key, as Wardrobe > Outfits saves it.
-// Kerosene\saved_npcs.ini: "npc.N = <model name>|<outfit>" (encode()); nothing after the bar when the ped's clothes
+// VexMenu\saved_npcs.ini: "npc.N = <model name>|<outfit>" (encode()); nothing after the bar when the ped's clothes
 // couldn't be saved piece by piece: it comes back in its model's own look.
 namespace {
 std::wstring savedNpcsPath() { return util::dataDir() + L"saved_npcs.ini"; }
@@ -2394,7 +2394,7 @@ struct SavedNpc {
 // ---- which look a ped wears (models with looks: the prison's m_int_prolo_f_00 has 72) --------------------------------
 // The game doesn't say which look a ped wears, and its clothes have no keys of their own, so a look can only be told by
 // its pieces. Each look's pieces are learned once per model, on a hidden ped (learnLooks), and kept in
-// Kerosene\look_items.ini ("<model key>.<look> = item,item,..."), so only the first save of a model waits; then the look
+// VexMenu\look_items.ini ("<model key>.<look> = item,item,..."), so only the first save of a model waits; then the look
 // holding all of a ped's pieces is chosen, or the closest one (bestLook). Looks are only ever tried on that hidden ped,
 // never on a ped you see or on you. In game, 2026-12-09: trying looks on the spawned ped (and on you, for Become Them)
 // one by one at a second each, 17 at a time, was slow and visible, and found nothing.
@@ -2430,7 +2430,7 @@ void writeLookFile(uint64_t model) {
         for (uint32_t it : items) v += (v.empty() ? "" : ",") + util::fmt("%08X", it);
         ini.set(util::fmt("%016llX.%d", (unsigned long long)model, look), v);
     }
-    ini.save(lookItemsPath(), "# Kerosene: the pieces of each look of a model (Peds > Saved NPCs learns them once): <model key>.<look> = items\n");
+    ini.save(lookItemsPath(), "# VexMenu: the pieces of each look of a model (Peds > Saved NPCs learns them once): <model key>.<look> = items\n");
 }
 // The look of `model` whose pieces hold all of `loose`; else the one sharing the most of them (*exact false), at least
 // half. -1: none.
@@ -2566,7 +2566,7 @@ bool saveNpc(const Ped& p, int slot, std::string* what) {
     util::Ini ini;
     ini.load(savedNpcsPath());
     ini.set(util::fmt("npc.%d", slot), modelId(p) + "|" + encode(o));
-    if (!ini.save(savedNpcsPath(), "# Kerosene saved NPCs (Peds > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n")) {
+    if (!ini.save(savedNpcsPath(), "# VexMenu saved NPCs (Peds > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n")) {
         *what = i18n::tr("Couldn't write saved_npcs.ini");
         return false;
     }
@@ -2584,7 +2584,7 @@ bool clearSavedNpc(int slot) {
     util::Ini ini;
     ini.load(savedNpcsPath());
     ini.set(util::fmt("npc.%d", slot), "");
-    return ini.save(savedNpcsPath(), "# Kerosene saved NPCs (Peds > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n");
+    return ini.save(savedNpcsPath(), "# VexMenu saved NPCs (Peds > Saved NPCs): npc.N = model|outfit, the outfit written as in outfits.ini\n");
 }
 std::string savedNpcLabel(int slot) {
     const SavedNpc s = readSavedNpc(slot);

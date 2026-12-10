@@ -1,5 +1,5 @@
 #pragma once
-// Minimal Win32 shim so Kerosene's source compiles and runs on Linux for simulation.
+// Minimal Win32 shim so VexMenu's source compiles and runs on Linux for simulation.
 #include <cstdint>
 #include <cstring>
 #include <cwchar>

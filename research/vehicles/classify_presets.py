@@ -14,7 +14,7 @@ for line in gzip.open('names.txt.gz','rt',errors='replace'):
     if b and not '@' in b and len(b)<60: words.add(b)
 words|={'police','taxi','clean','final','sheriff','ambulance','fire','news','military','army','security','coastguard','livery'}
 d={joaat(w):w for w in words}
-ROOT=os.path.expanduser(sys.argv[1] if len(sys.argv)>1 else "~/mnt/Kerosene/research/vehicles/meta/raw/packs.rpf/packs/base/data/vehicles/vehicle_metadata.rpf")
+ROOT=os.path.expanduser(sys.argv[1] if len(sys.argv)>1 else "~/mnt/VexMenu/research/vehicles/meta/raw/packs.rpf/packs/base/data/vehicles/vehicle_metadata.rpf")
 TAGS=[('Police',re.compile(r'serv911|lightbar|bullbar_light|siren|pushbar|push_bar|_pol_|police')),
       ('Taxi',re.compile(r'taxi')),('Ambulance',re.compile(r'ambul|paramed')),('Fire',re.compile(r'_fire|fire_')),
       ('Security',re.compile(r'secur|gruppe')),('News',re.compile(r'weazel|news')),('Military',re.compile(r'army|militar|camo'))]

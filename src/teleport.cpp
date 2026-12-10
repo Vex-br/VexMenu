@@ -1,4 +1,4 @@
-// Kerosene - Teleport landing: every teleport that crosses the map (Locations, Teleport to Waypoint, bookmarks, Go to
+// VexMenu - Teleport landing: every teleport that crosses the map (Locations, Teleport to Waypoint, bookmarks, Go to
 // Coordinates, Undo Last Teleport) lands here, so you arrive on the ground, quickly, and never under it.
 //
 // Why (0.9.2, "nature areas put me underground"): the old way held you 800 m up and asked for the ground every 50 ms.
@@ -23,7 +23,7 @@
 //
 // Translations (0.10.0): the landing notifications in the selected language, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 namespace teleport {
 namespace {

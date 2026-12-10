@@ -20,7 +20,7 @@ Goal: View, modify, and lock Jason's and Lucia's Criminal Profile stage (Profess
   - `state == 3`: Irredeemable (overrides normal tier progression until cleared)
 
 ## Script natives (all present in `sdk/vicehook/inc/natives.h` under `PLAYER`)
-Because the game exposes direct script natives for every getter and setter, Kerosene does not need hardcoded memory offsets or direct writes:
+Because the game exposes direct script natives for every getter and setter, VexMenu does not need hardcoded memory offsets or direct writes:
 
 | Hash | Impl RVA (1.0.2.1) | Signature | Behavior |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-// Kerosene - core: the parts of Kerosene that don't touch the game hook (strings, files, logging, the slow-work
+// VexMenu - core: the parts of VexMenu that don't touch the game hook (strings, files, logging, the slow-work
 // fiber, the model lists, the menu engine), plus the public API of features moved onto the engine.
 //
 // A feature that includes only "core.h" and "engine.h" cannot call the hook's natives: that is the point.
@@ -56,7 +56,7 @@ namespace util {
 std::string fmt(const char* f, ...);
 void notify(const char* f, ...);  // corner notification (skipped in clean recording mode) + one log line
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
-void log(const char* f, ...);     // ViceHook.log, prefixed "[Kerosene]"
+void log(const char* f, ...);     // ViceHook.log, prefixed "[VexMenu]"
 std::string upper(std::string s);
 std::string lower(std::string s);
 std::string trim(const std::string& s);
@@ -68,8 +68,8 @@ uint64_t modelKey(const std::string& name);   // the game's 64-bit model key: Mu
 std::string toUtf8(const std::wstring& w);
 std::wstring toWide(const std::string& s);
 bool fileExists(const std::wstring& p);
-std::wstring moduleDir();                      // folder of Kerosene.asi (the mods folder)
-std::wstring dataDir();                        // <mods>\Kerosene\  (created on first use)
+std::wstring moduleDir();                      // folder of VexMenu.asi (the mods folder)
+std::wstring dataDir();                        // <mods>\VexMenu\  (created on first use)
 std::vector<std::string> readLines(const std::wstring& path);
 bool writeFile(const std::wstring& path, const std::string& text);
 double now();                                  // seconds, high resolution
@@ -97,7 +97,7 @@ struct Ini {
 // ============================================================================================
 //  i18n
 // ============================================================================================
-// Locale files live under Kerosene\locales. English is the complete fallback locale; a selected
+// Locale files live under VexMenu\locales. English is the complete fallback locale; a selected
 // locale may override any fixed UI string or dynamic display name without changing game IDs.
 namespace i18n {
 inline constexpr char kDefaultLanguage[] = "pt-BR";
@@ -180,7 +180,7 @@ struct Item {
 
 struct Menu {
     std::string title;
-    std::string image;      // Pricedown title image name (Kerosene\titles\<image>.png), optional
+    std::string image;      // Pricedown title image name (VexMenu\titles\<image>.png), optional
     int tex = -2;
     std::vector<Item> items;
     std::function<void(Menu&)> rebuild;  // dynamic menus: run on enter and on ui::refresh()
@@ -245,9 +245,9 @@ struct Settings {
     bool snow = true;           // Christmas (and themes with snow=1): falling snow in the banner
     float textNudge = 0.0f;
     bool experimental = true;   // allow features built on unverified natives
-    bool cleanMode = false;     // clean recording: hide all Kerosene drawing and notifications
+    bool cleanMode = false;     // clean recording: hide all VexMenu drawing and notifications
     bool showHints = true;      // footer key hints
-    bool pricedown = true;      // page titles in Pricedown (Kerosene\pricedown letter images)
+    bool pricedown = true;      // page titles in Pricedown (VexMenu\pricedown letter images)
     std::string language = i18n::kDefaultLanguage;  // locale file selected for the next plugin reload
     int keys[5] = {0, 0, 0, 0, 0}; // hotkeys by ui::Hotkey; 0: automatic (see hotkey())
 };
@@ -275,7 +275,7 @@ const char* layerName();                    // "VIctory", "darner", "larp (CNF)"
 void captureKey(std::function<void(int)> done);
 bool capturingKey();
 // Themes: the built-in ones (kAccentNames, by settings.accent 0..kAccentCount-1), then every
-// Kerosene\themes\*.ini file, in name order. settings.accent indexes this combined list.
+// VexMenu\themes\*.ini file, in name order. settings.accent indexes this combined list.
 std::vector<std::string> themeNames();
 int themeCount();
 std::string themeFile(int idx);           // "" for a built-in theme

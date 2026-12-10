@@ -1,4 +1,4 @@
-// Kerosene - Criminal Profile (0.10.1): Jason's and Lucia's criminal profile, from Professional to Irredeemable, with a lock.
+// VexMenu - Criminal Profile (0.10.1): Jason's and Lucia's criminal profile, from Professional to Irredeemable, with a lock.
 //
 // GTA VI rates how each character commits crimes (the pause menu and the check-in screen show it). Internally it's the
 // "temperament": a score per character, keyed by joaat("jason") / joaat("lucia"), from -100 to +10, whose band gives the
@@ -15,7 +15,7 @@
 // #55 moved the profile a step at a time through the game's crime-event native; the score setter (#35) does it at once,
 // so that's what's used. The scores picked for each profile are oakboat/gta6master's (MIT): 0, -26, -56, -85.
 // UI fiber (criminal::tick from the main loop, menu callbacks).
-#include "kerosene.h"
+#include "vexmenu.h"
 
 #include <cmath>
 
