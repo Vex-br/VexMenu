@@ -59,7 +59,7 @@ void hold(Ped p) {
 }
 
 std::string selName() {
-    if (!game::exists(g_sel)) return "none";
+    if (!game::exists(g_sel)) return i18n::tr("none");
     return models::prettyName(peds::nameOf(game::modelOf(g_sel)));
 }
 
@@ -87,7 +87,7 @@ void swapAppearance(int dir) {
         return util::notify("No other outfit variant of %s is known", peds::nameOf(key).c_str());
     Ped old = g_sel;
     std::string pretty = models::prettyName(name);
-    jobs::post(("Re-dressing as " + pretty).c_str(), [old, next, pretty] {
+    jobs::post(util::fmt("Re-dressing as %s", pretty.c_str()).c_str(), [old, next, pretty] {
         if (!game::exists(old)) return;
         Vector3 pos = game::coords(old);
         float h = game::heading(old);

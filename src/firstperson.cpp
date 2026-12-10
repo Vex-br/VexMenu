@@ -245,7 +245,7 @@ uint64_t component(double now) {
         else if (!g_comp) {
             g_on = false;
             util::log("firstperson: can't catch the camera: %s", g_why.c_str());
-            util::toast("First Person: not available: %s", g_why.c_str());  // the line above is its log entry
+            util::toast("First Person: not available: %s", i18n::tr(g_why).c_str());  // the line above is its log entry
         } else g_nextVerify = now + 30.0;  // keep the one we have; try again later
     }
     return g_comp;
@@ -328,7 +328,7 @@ void set(bool want) {
     if (want == g_on) return;
     std::string why;
     if (want && !supported(&why)) {
-        util::notify("First Person: not available: %s", why.c_str());
+        util::notify("First Person: not available: %s", i18n::tr(why).c_str());
         return;
     }
     g_on = want;
@@ -388,17 +388,17 @@ void shutdown() {
 
 std::string status() {
     std::string why;
-    if (!supported(&why)) return "N/A";
-    if (!g_on) return "Off";
+    if (!supported(&why)) return i18n::tr("N/A");
+    if (!g_on) return i18n::tr("Off");
 #if defined(_WIN32) && defined(_MSC_VER)
-    if (!g_comp) return "Finding camera...";
+    if (!g_comp) return i18n::tr("Finding camera...");
     const char* p = pauseReason();
-    if (!strcmp(p, "freecam")) return "Paused (freecam)";
-    if (!strcmp(p, "vehicle")) return "Paused (in vehicle)";
+    if (!strcmp(p, "freecam")) return i18n::tr("Paused (freecam)");
+    if (!strcmp(p, "vehicle")) return i18n::tr("Paused (in vehicle)");
     const int m = mode();
-    return m == kFirst ? "First person" : "Switching...";
+    return i18n::tr(m == kFirst ? "First person" : "Switching...");
 #else
-    return "N/A";
+    return i18n::tr("N/A");
 #endif
 }
 
@@ -407,18 +407,18 @@ void rows(ui::Menu& m) {
     std::string why;
     const bool ok = supported(&why);
     m.toggle("First Person", &g_on,
-             ok ? "The game's own first-person view, which GTA VI has but doesn't offer: your character's eyes, with the "
+             ok ? i18n::tr("The game's own first-person view, which GTA VI has but doesn't offer: your character's eyes, with the "
                   "game's own head hiding and aiming. Off goes back to the view you had. Pauses in the freecam and Ghost "
                   "Observer, and in vehicles unless First Person In Vehicles is on. Hotkey: see Menu Settings > Hotkeys. "
-                  "Game build 1.0.2.1 only." +
-                  std::string(ui::layer() == ui::Layer::Larp
+                  "Game build 1.0.2.1 only.") +
+                  i18n::tr(ui::layer() == ui::Layer::Larp
                       ? " larp has its own first person (F7, and its F10 menu); use one of the two: while larp's is on, "
                         "this one can't turn it off."
                       : ui::layer() == ui::Layer::Vodka
                       ? " Vodka has its own first person (F7, and its F10 menu); use one of the two: while Vodka's is on, "
                         "this one can't turn it off."
                       : "")
-                : "Not available: " + why + ".",
+                : util::fmt("Not available: %s.", i18n::tr(why).c_str()),
              [] { const bool want = g_on; g_on = !want; set(want); });
     if (!ok) m.na();
     m.toggle("First Person In Vehicles", &g_inVehicles,

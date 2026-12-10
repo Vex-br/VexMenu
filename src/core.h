@@ -100,10 +100,13 @@ struct Ini {
 // Locale files live under Kerosene\locales. English is the complete fallback locale; a selected
 // locale may override any fixed UI string or dynamic display name without changing game IDs.
 namespace i18n {
+inline constexpr char kDefaultLanguage[] = "pt-BR";
 bool load();
 bool setLanguage(const std::string& language);
 const std::string& language();
 std::vector<std::string> languages();
+int languageIndex(std::string_view code);
+const char* languageCode(int index);
 std::string tr(std::string_view source);
 std::string name(const char* domain, std::string_view id, std::string_view fallback);
 std::string nameHash(const char* domain, uint32_t id, std::string_view fallback);
@@ -245,7 +248,7 @@ struct Settings {
     bool cleanMode = false;     // clean recording: hide all Kerosene drawing and notifications
     bool showHints = true;      // footer key hints
     bool pricedown = true;      // page titles in Pricedown (Kerosene\pricedown letter images)
-    std::string language = "en-US";  // locale file selected for the next plugin reload
+    std::string language = i18n::kDefaultLanguage;  // locale file selected for the next plugin reload
     int keys[5] = {0, 0, 0, 0, 0}; // hotkeys by ui::Hotkey; 0: automatic (see hotkey())
 };
 extern Settings settings;

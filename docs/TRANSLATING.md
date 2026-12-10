@@ -14,11 +14,13 @@ The locale files are in `data/locales/`:
   code and the data files themselves (so renaming something in `vehicles.txt` shows at once), and reads `en-US.ini`
   only to check that each translation keeps the same format placeholders.
 - `zh-CN.ini` contains the Simplified Chinese overrides.
+- `pt-BR.ini` contains the Brazilian Portuguese catalog and includes the reference keys for proper names and
+  technical identifiers that keep their source display value.
 
 If a target-language key is missing, the English text is shown. A translation whose placeholders (`%d`, `%s`...)
 don't match its `en-US.ini` entry, or that has a `%` and no `en-US.ini` entry, is skipped at load (the log says
-which) and English is shown, because a mismatched placeholder would crash the game. The supported language values in `settings.ini` are `en-US` and `zh-CN`; an unsupported value
-falls back to English.
+which) and English is shown, because a mismatched placeholder could crash the game. The supported values for `language` in `settings.ini` are
+`pt-BR`, `en-US` and `zh-CN`. With no saved language, the default is `pt-BR`. An unsupported value falls back to English.
 
 Locale files are UTF-8 text files with one `key=value` entry per line. Lines beginning with `#` or `;` are comments.
 Do not add duplicate keys.
@@ -85,10 +87,13 @@ From the repository root, run:
 
 ```powershell
 python tools/validate_locales.py
+python tools/audit_locales.py
 cmd /c build.bat
 ```
 
-The locale validator checks file format and verifies that text placeholders match the English source. The build writes
+The locale validator checks UTF-8, duplicate keys and format placeholders, and checks complete key coverage for
+Brazilian Portuguese. The audit lists literal UI strings missing from the English reference. Review computed strings,
+external add-on text and in-game rendering separately. The build writes
 `build/Kerosene.asi`; it does not create a release package and does not require `ViceHook.dll` to be shipped.
 
 For an in-game check, copy `build/Kerosene.asi` and the repository's `data/` folder as `Kerosene` into the emulator's

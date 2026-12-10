@@ -128,7 +128,7 @@ To remove Kerosene from Vodka, delete `xinput1_4.dll` and the `mods` folder besi
   weather type of the game (set at once and kept), rain, wind and snow (EXP), Speedometer, Visuals and Game Minimap Blips
 - **World:** Clear Area, Reveal Map (0.10.1), freeze traffic, riots, teleport bookmarks, 1,414 named Locations, 1,424 scenario animations.
   Every teleport lands you on the ground (or the water), never under it
-- **Languages:** English and Simplified Chinese (Menu Settings > Language), translated by [xuanwoa](https://github.com/xuanwoa)
+- **Languages:** Brazilian Portuguese, English and Simplified Chinese (Menu Settings > Language)
 - **Addons:** other people's pages in the menu. Drop an addon's `.asi` next to `Kerosene.asi` and it shows under
   **Addons**, switched on and off in Addon Settings, with every call guarded (see [Addons](#addons))
 - Custom themes (`themes\*.ini`), keyboard and Xbox / PlayStation pads
@@ -137,11 +137,13 @@ Every feature, with its status, is in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Translation
 
-Kerosene ships in English (US) and **Simplified Chinese** (简体中文), translated by [xuanwoa](https://github.com/xuanwoa) (0.10.0, [pull request #15](https://github.com/ACDevkit/Kerosene/pull/15)).
-English is the default. To switch, open **Menu Settings > Language**, pick 简体中文 and restart the game (it's saved
-as `language=zh-CN` in `Kerosene\settings.ini`). Menus, descriptions, notifications, ESP and overlay labels and the
-names of vehicles, peds, weapons, places, animations and wardrobe items are translated; anything that isn't yet
-shows in English.
+This branch defaults to **Português (Brasil)** when no language has been saved. English (US) and
+**Simplified Chinese** (简体中文) are also available. The translation system and Simplified Chinese are by
+[xuanwoa](https://github.com/xuanwoa) ([pull request #15](https://github.com/ACDevkit/Kerosene/pull/15)).
+To switch languages, open **Configurações do menu > Idioma** (Menu Settings > Language), select a language and reload
+the plugin. The selection is written to `Kerosene\settings.ini` as `language=pt-BR`, `en-US` or `zh-CN`. The locale
+covers menus, descriptions, notifications, ESP, overlay labels and display names. Where a translation is missing or
+invalid, the menu uses the English source.
 
 To add or update a translation, follow [docs/TRANSLATING.md](docs/TRANSLATING.md). Translation changes should
 keep game-facing identifiers such as model names, hashes and location IDs unchanged.

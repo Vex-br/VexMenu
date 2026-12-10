@@ -47,7 +47,7 @@ const NativeCheck kChecks[] = {
 void load() {
     util::Ini ini;
     ini.load(path());
-    i18n::setLanguage(ini.get("language", "en-US"));
+    i18n::setLanguage(ini.get("language", i18n::kDefaultLanguage));
     ui::Settings& s = ui::settings;
     s.language = i18n::language();
     s.x = std::max(0.f, std::min(0.75f, ini.getf("menu_x", s.x)));
@@ -82,7 +82,7 @@ void load() {
         s.keys[i] = 0;
         util::log("settings: %s = %s is %s; using %s instead", ui::hotkeyIniKey(h), was.c_str(), who.c_str(),
                   ui::keyName(ui::hotkey(h)).c_str());
-        util::toast("%s: %s is %s, so it's %s now", ui::hotkeyLabel(h), was.c_str(), who.c_str(), ui::keyName(ui::hotkey(h)).c_str());
+        util::toast("%s: %s is %s, so it's %s now", i18n::tr(ui::hotkeyLabel(h)).c_str(), was.c_str(), i18n::tr(who).c_str(), ui::keyName(ui::hotkey(h)).c_str());
     }
     addons::readSettings(ini);
     // Clean recording mode always starts off, so a fresh game never hides the menu's notifications.
@@ -122,7 +122,7 @@ int buildMenu() {
     int keysM = ui::create("Hotkeys", "hotkeys");
     std::vector<std::string> accents = ui::themeNames();
     ui::Settings& s = ui::settings;
-    g_languageChoice = s.language == "zh-CN" ? 1 : 0;
+    g_languageChoice = i18n::languageIndex(s.language);
     auto persist = [] { save(); };
 
     ui::get(id)
@@ -134,14 +134,14 @@ int buildMenu() {
               "A theme file you're editing is re-read as soon as you save it.", persist)
         .action("Reload Themes", "Re-scan Kerosene\\themes for theme files (also done every time the menu opens).", [] {
             int n = ui::reloadThemes();
-            util::notify("%d custom theme%s found", n, n == 1 ? "" : "s");
+            util::notify(n == 1 ? "%d custom theme found" : "%d custom themes found", n);
         })
         .toggle("Show Logo Banner", &s.showLogo, "The Kerosene banner (Kerosene\\banner.png) in the header, or the drawn wordmark.", persist)
         .toggle("Snow", &s.snow, "Falling snow in the banner on the Christmas theme (and custom themes with snow=1). Off: the menu is completely still while you aren't moving through it.", persist)
         .toggle("Footer Key Hints", &s.showHints, "Show the controls under the menu.", persist)
         .toggle("Pricedown Headings", &s.pricedown, "Page titles in the GTA Pricedown font. Off: the overlay's Segoe UI.", persist)
         .list("Language", &g_languageChoice, i18n::languages(), "Saved to settings.ini; reload the plugin for the new language to take effect.", [] {
-            ui::settings.language = g_languageChoice == 1 ? "zh-CN" : "en-US";
+            ui::settings.language = i18n::languageCode(g_languageChoice);
             save();
             util::notify("Language saved: %s. Reload Kerosene to apply it.", ui::settings.language.c_str());
         })
@@ -175,6 +175,7 @@ int buildMenu() {
             ui::Settings keep = ui::settings;
             ui::settings = ui::Settings{};
             ui::settings.experimental = keep.experimental;
+            ui::settings.language = keep.language;
             for (int i = 0; i < int(ui::Hotkey::Count); ++i) ui::settings.keys[i] = keep.keys[i];  // Hotkeys has its own reset
             save();
             util::notify("Menu UI reset");
@@ -209,12 +210,12 @@ int buildMenu() {
                          ui::captureKey([h](int vk) {
                              g_waiting = -1;
                              if (!vk) {
-                                 util::notify("%s unchanged", ui::hotkeyLabel(h));
+                                 util::notify("%s unchanged", i18n::tr(ui::hotkeyLabel(h)).c_str());
                                  return ui::refresh();
                              }
                              std::string who;
                              if (ui::reservedKey(vk, &who)) {
-                                 util::notify("%s is %s: pick another key", ui::keyName(vk).c_str(), who.c_str());
+                                 util::notify("%s is %s: pick another key", ui::keyName(vk).c_str(), i18n::tr(who).c_str());
                                  return ui::refresh();
                              }
                              // A key you picked for another hotkey: change that one first. One an automatic hotkey has:
@@ -224,7 +225,7 @@ int buildMenu() {
                                  if (j == int(h) || ui::hotkey(ui::Hotkey(j)) != vk) continue;
                                  if (ui::settings.keys[j]) {
                                      util::notify("%s is already %s: change that one first", ui::keyName(vk).c_str(),
-                                                  ui::hotkeyLabel(ui::Hotkey(j)));
+                                                  i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
                                      return ui::refresh();
                                  }
                                  moved = j;
@@ -232,17 +233,17 @@ int buildMenu() {
                              ui::settings.keys[int(h)] = vk;
                              save();
                              if (moved >= 0)
-                                 util::notify("%s: %s (%s moves to %s)", ui::hotkeyLabel(h), ui::keyName(vk).c_str(),
-                                              ui::hotkeyLabel(ui::Hotkey(moved)), ui::keyName(ui::hotkey(ui::Hotkey(moved))).c_str());
+                                 util::notify("%s: %s (%s moves to %s)", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str(),
+                                              i18n::tr(ui::hotkeyLabel(ui::Hotkey(moved))).c_str(), ui::keyName(ui::hotkey(ui::Hotkey(moved))).c_str());
                              else
-                                 util::notify("%s: %s", ui::hotkeyLabel(h), ui::keyName(vk).c_str());
+                                 util::notify("%s: %s", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str());
                              ui::refresh();
                          });
                      })
                 .val([h] {
-                    if (g_waiting == int(h) && ui::capturingKey()) return std::string("Press a key...");
+                    if (g_waiting == int(h) && ui::capturingKey()) return i18n::tr("Press a key...");
                     const std::string name = ui::keyName(ui::hotkey(h));
-                    return ui::settings.keys[int(h)] ? name : name + " (auto)";
+                    return ui::settings.keys[int(h)] ? name : util::fmt("%s (auto)", name.c_str());
                 });
         }
         m.action("Reset Hotkeys", "Back to automatic: F7 / F8 / F9 / F11 / F5 under VIctory, F6 / F10 / F9 / F11 / F5 under darner (it uses F7 and F8), "
@@ -255,7 +256,7 @@ int buildMenu() {
                 ui::refresh();
             })
             .info("Pad", "On a pad the menu opens with RB + d-pad left (R1 + left on PlayStation). Not changeable.",
-                  [] { return std::string("RB + Left"); })
+                  [] { return i18n::tr("RB + Left"); })
             .info("Emulator", "The automatic keys depend on it: darner uses F1-F3, F7 and F8 for its own menus; larp F6 (mouse), "
                   "F7 (first person), F9 and F10 (GIMZZY's build F2 too); Vodka F5 to F10 (on foot, cursor, first person, camera, HUD, "
                   "menu). Those keys can't be hotkeys.",
@@ -264,9 +265,9 @@ int buildMenu() {
 
     ui::get(diag).rebuild = [](ui::Menu& m) {
         m.info("Kerosene", "Plugin version.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
-            .info("Game Build", "Kerosene was built and checked against " KEROSENE_GAME_BUILD_STR ".", [] {
+            .info("Game Build", util::fmt("Kerosene was built and checked against %s.", KEROSENE_GAME_BUILD_STR), [] {
                 uint32_t v = getGameVersion();
-                return v == KEROSENE_GAME_BUILD ? std::string(KEROSENE_GAME_BUILD_STR " (OK)") : util::fmt("%u (untested)", v);
+                return v == KEROSENE_GAME_BUILD ? util::fmt("%s (OK)", KEROSENE_GAME_BUILD_STR) : util::fmt("%u (untested)", v);
             })
             .info("ViceHook", "Hook version.", [] {
                 uint32_t v = getHookVersion();
@@ -285,11 +286,11 @@ int buildMenu() {
             .info("Weapon Carry Classes", "Loadouts sort weapons into long guns, handguns and melee by the class the game itself reads "
                   "(game build 1.0.2.1). Without it they go by weapon group.", [] {
                 std::string why;
-                return carry::supported(&why) ? std::string("read from the game") : "by weapon group (" + why + ")";
+                return carry::supported(&why) ? i18n::tr("read from the game") : util::fmt("by weapon group (%s)", why.c_str());
             });
         for (const NativeCheck& c : kChecks) {
             bool ok = c.id == 0 || game::nativeOk(c.id);
-            m.info(util::fmt("%s: %s", c.feature, c.name), ok ? "Bound in this game build." : "NOT found in this game build: the feature can't work.",
+            m.info(util::fmt("%s: %s", i18n::tr(c.feature).c_str(), c.name), ok ? "Bound in this game build." : "NOT found in this game build: the feature can't work.",
                    [ok] { return i18n::tr(ok ? "bound" : "MISSING"); });
             if (!ok) m.na();
         }

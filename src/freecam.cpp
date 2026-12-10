@@ -248,7 +248,7 @@ int buildMenu() {
             util::notify("Moved to the camera");
         })
         .info("Camera Mode", "Script camera (detached) or no-clip fallback.", [] {
-            return g_mode == OFF ? std::string("off") : g_mode == SCRIPTCAM ? (g_verified ? "script camera" : "checking...") : "no-clip";
+            return i18n::tr(g_mode == OFF ? "off" : g_mode == SCRIPTCAM ? (g_verified ? "script camera" : "checking...") : "no-clip");
         });
     return id;
 }

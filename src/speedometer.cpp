@@ -111,9 +111,9 @@ void sample(double now, const engine::Vec3& p, float s) {
 std::string inUnits(float mps) { return util::fmt(g_units == MPS ? "%.1f" : "%.0f", mps * kPerMps[g_units]); }
 
 std::string checkText() {
-    if (!g_on) return "speedometer off";
-    if (!g_have) return "get in a vehicle";
-    if (g_measured < 3.f || g_gameAvg < 0) return "drive above 10 km/h";
+    if (!g_on) return i18n::tr("speedometer off");
+    if (!g_have) return i18n::tr("get in a vehicle");
+    if (g_measured < 3.f || g_gameAvg < 0) return i18n::tr("drive above 10 km/h");
     const float f = kPerMps[g_units];
     return util::fmt("game %.1f / moved %.1f %s (%.0f%%)", g_gameAvg * f, g_measured * f, kUnitNames[g_units],
                      g_measured > 0 ? 100.f * g_gameAvg / g_measured : 0.f);
@@ -226,7 +226,7 @@ void draw() {
     ui::text(num, xr, cy, big, 0xFFFFFFFF, 2);
     // Unit label sits on the number's baseline.
     ui::text(kUnitLabels[g_units], xr + W(0.008f), y + 0.0437f, 0.0135f, ui::accent2(), 0);
-    ui::text("PEAK " + inUnits(g_peak), x + W(0.012f), y + 0.062f, 0.0125f, 0xA59CBDFF, 0);
+    ui::text(util::fmt("PEAK %s", inUnits(g_peak).c_str()), x + W(0.012f), y + 0.062f, 0.0125f, 0xA59CBDFF, 0);
 }
 
 }  // namespace speedometer

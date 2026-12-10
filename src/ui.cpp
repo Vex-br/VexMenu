@@ -832,7 +832,11 @@ void textInputFrame() {
             return;
         }
         if (vk == VK_BACK) {
-            if (!g_text.value.empty()) g_text.value.pop_back();
+            if (!g_text.value.empty()) {
+                size_t start = g_text.value.size() - 1;
+                while (start && (static_cast<unsigned char>(g_text.value[start]) & 0xC0) == 0x80) --start;
+                g_text.value.resize(start);
+            }
             continue;
         }
         char c = charFor(vk, shift);
@@ -1303,11 +1307,17 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
         break;
     }
     case Type::List: {
-        float bw = th::ListBoxW, bx = right - bw;
+        const std::string value = valueText(it);
+        const float rowSize = th::TextRow;
+        const float width = estW(value, rowSize);
+        const float bw = std::max(th::ListBoxW, std::min(width + PX(30), settings.width * 0.65f));
+        const float bx = right - bw;
         uint32_t chev = sel ? acc : th::TextMuted;
         text("<", bx, cy, th::TextRow, chev, 0);
         text(">", right, cy, th::TextRow, chev, 2);
-        text(fit(valueText(it), bw - PX(30), th::TextRow), bx + bw * 0.5f, cy, th::TextRow, sel ? th::TextSel : th::Text, 1);
+        const float room = bw - PX(30);
+        const float size = width > room ? std::max(rowSize * 0.8f, rowSize * room / width) : rowSize;
+        text(fit(value, room, size), bx + bw * 0.5f, cy, size, sel ? th::TextSel : th::Text, 1);
         end = bx - PX(8);
         break;
     }
@@ -1340,10 +1350,28 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
     return end;
 }
 
+std::string upperHeading(const std::string& title) {
+#ifdef _WIN32
+    if (hasNonAscii(title)) {
+        const std::wstring wide = util::toWide(title);
+        const int len = static_cast<int>(wide.size());
+        const int count = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, wide.data(), len,
+                                       nullptr, 0, nullptr, nullptr, 0);
+        if (count > 0) {
+            std::wstring upper(count, L'\0');
+            if (LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, wide.data(), len,
+                              upper.data(), count, nullptr, nullptr, 0))
+                return util::toUtf8(upper);
+        }
+    }
+#endif
+    return util::upper(title);
+}
+
 std::string breadcrumb(float maxW) {
     std::vector<std::string> parts;
     for (size_t i = 0; i < g_nav.size(); ++i)
-        parts.push_back(i == 0 ? i18n::tr("HOME") : util::upper(i18n::tr(get(g_nav[i].menu).title)));
+        parts.push_back(i == 0 ? i18n::tr("HOME") : upperHeading(i18n::tr(get(g_nav[i].menu).title)));
     auto join = [&](size_t from) {
         std::string s = from > 0 ? "... > " : "";
         for (size_t i = from; i < parts.size(); ++i) s += (i > from ? "  >  " : "") + parts[i];
@@ -1355,8 +1383,10 @@ std::string breadcrumb(float maxW) {
     return fit(s, maxW, th::TextSmall);
 }
 
-void footerCell(const char* t, float x, float w, float cy, bool active) {
-    text(t, x + w * 0.5f, cy, th::TextFooter, active ? th::TextDim : WithA(th::TextMuted, 0x70), 1);
+void footerCell(const std::string& hint, float x, float w, float cy, bool active) {
+    const float width = estW(hint, th::TextFooter);
+    const float size = width > w - PX(4) ? th::TextFooter * (w - PX(4)) / width : th::TextFooter;
+    text(hint, x + w * 0.5f, cy, size, active ? th::TextDim : WithA(th::TextMuted, 0x70), 1);
 }
 
 // ---- Christmas (Limited) -------------------------------------------------------------------
@@ -1475,7 +1505,7 @@ void drawMenu() {
         float h = th::TitleH * 0.66f, tw = h * th::TitleAspect * (g_winH / g_winW);
         drawImage(tt, SnapX(x + th::PadX), SnapY(tcy - h * 0.5f), tw, h, g_alpha);
     } else {
-        std::string title = g_nav.size() == 1 ? i18n::tr("MAIN MENU") : util::upper(i18n::tr(m.title));
+        std::string title = g_nav.size() == 1 ? i18n::tr("MAIN MENU") : upperHeading(i18n::tr(m.title));
         if (pd::ready() && !hasNonAscii(title)) {
             float cap = th::TitleH * 0.50f;
             const float tw = pd::width(title, cap), room = w * 0.68f;

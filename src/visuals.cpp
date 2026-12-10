@@ -1238,7 +1238,7 @@ int buildMenu() {
             const Settings::Look& l = S.mmLook[kk];
             std::string v = kBlipStyles[std::max(0, std::min(kBlipStyleCount - 1, l.style))].label;
             v = v.substr(0, v.find(" ("));
-            if (l.icon > 0) v += std::string(", ") + kBlipIcons[std::min(kBlipIconCount - 1, l.icon)].label;
+            if (l.icon > 0) v += std::string(", ") + i18n::tr(kBlipIcons[std::min(kBlipIconCount - 1, l.icon)].label);
             return v;
         });
     }
@@ -1262,7 +1262,7 @@ int buildMenu() {
         .integer("Max Vehicle Blips", &S.mmMaxVehs, 1, 30, 1, "%d", "The nearest this many vehicles get a blip.", sv)
         .link("Blip Look", lookM, "Style (colour) and icon for people, police, hostile, bodyguards, dead, and each kind of vehicle.")
         .info("Blips On The Map", "How many blips Kerosene has on the game's map now.",
-              [] { return S.mm ? util::fmt("%d", int(g_mm.size())) : std::string("Off"); })
+              [] { return S.mm ? util::fmt("%d", int(g_mm.size())) : i18n::tr("Off"); })
         .action("Refresh Blips", "Takes Kerosene's blips off the map; they come back on the next scan.", [] { mmClear(); });
 
     const int radarOvM = ui::create("Overlay Radar");

@@ -15,10 +15,18 @@
 
 #include <cctype>
 #include <cstring>
+#include <iterator>
 #include <map>
 
 namespace i18n {
 namespace {
+struct Language { const char* code; const char* label; };
+constexpr Language kLanguages[] = {
+    {"en-US", "English (US)"},
+    {"zh-CN", "简体中文"},
+    {kDefaultLanguage, "Português (Brasil)"},
+};
+
 std::string g_language = "en-US";
 std::map<std::string, std::string> g_active;  // the selected language's entries; empty for English
 
@@ -104,17 +112,24 @@ bool hasPercentN(const std::string& s) {
 }  // namespace
 
 bool setLanguage(const std::string& requested) {
-    const std::string selected = requested == "zh-CN" ? "zh-CN" : "en-US";
+    const std::string selected = languageCode(languageIndex(requested));
     g_active.clear();
     if (selected != "en-US") {
         const std::map<std::string, std::string> english = readLocale("en-US.ini");
         int dropped = 0;
         for (const auto& p : readLocale(selected + ".ini")) {
-            // Any text can reach a printf (util::fmt / notify translate their format): check every one with a %.
-            if (p.second.find('%') != std::string::npos) {
-                const auto en = english.find(p.first);
+            if (util::trim(p.second).empty() || p.second.find('\0') != std::string::npos) continue;
+#ifdef _WIN32
+            if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, p.second.data(), int(p.second.size()), nullptr, 0))
+                continue;
+#endif
+            // The reference can require a placeholder even if the translation removed every percent sign.
+            const auto en = english.find(p.first);
+            if (p.second.find('%') != std::string::npos ||
+                (en != english.end() && en->second.find('%') != std::string::npos)) {
+                const auto specs = formatSpecs(p.second);
                 const bool ok = !hasPercentN(p.second) &&
-                                (en == english.end() ? formatSpecs(p.second).empty() : formatSpecs(en->second) == formatSpecs(p.second));
+                                (en == english.end() ? specs.empty() : formatSpecs(en->second) == specs);
                 if (!ok) {
                     if (++dropped <= 5) util::log("i18n: %s %s: its format doesn't match the English; English is shown", selected.c_str(), p.first.c_str());
                     continue;
@@ -131,12 +146,26 @@ bool setLanguage(const std::string& requested) {
 bool load() {
     util::Ini settings;
     settings.load(util::dataDir() + L"settings.ini");
-    return setLanguage(settings.get("language", "en-US"));
+    return setLanguage(settings.get("language", kDefaultLanguage));
 }
 
 const std::string& language() { return g_language; }
 
-std::vector<std::string> languages() { return {"English (US)", "简体中文"}; }
+std::vector<std::string> languages() {
+    std::vector<std::string> labels;
+    for (const auto& entry : kLanguages) labels.emplace_back(entry.label);
+    return labels;
+}
+
+int languageIndex(std::string_view code) {
+    for (int i = 0; i < int(std::size(kLanguages)); ++i)
+        if (code == kLanguages[i].code) return i;
+    return 0;
+}
+
+const char* languageCode(int index) {
+    return kLanguages[index >= 0 && index < int(std::size(kLanguages)) ? index : 0].code;
+}
 
 std::string tr(std::string_view source) {
     if (source.empty()) return {};

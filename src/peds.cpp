@@ -61,7 +61,7 @@ void becameNote(const std::string& label) {
 }
 
 void become(uint64_t key, const std::string& label) {
-    jobs::post(("Changing model to " + label).c_str(), [key, label] {
+    jobs::post(util::fmt("Changing model to %s", label.c_str()).c_str(), [key, label] {
         if (!game::modelIsPed(key)) return util::notify("%s is not a ped model in this game build", label.c_str());
         if (!game::setPlayerModel(key)) return util::notify("The game didn't switch to %s (ViceHook.log)", label.c_str());
         becameNote(label);
@@ -75,8 +75,8 @@ void become(uint64_t key, const std::string& label) {
 // Restore Original Character brings you back (game::playAsNpc). The NPC stays in the world afterwards.
 void playAs(const Ped& target) {
     jobs::post("Switching to an NPC", [target] {
-        if (const char* blocked = game::npcSwitchBlocked()) return util::notify("%s", blocked);
-        if (const char* refused = game::npcRefused(target)) return util::notify("%s", refused);
+        if (const char* blocked = game::npcSwitchBlocked()) return util::notify("%s", i18n::tr(blocked).c_str());
+        if (const char* refused = game::npcRefused(target)) return util::notify("%s", i18n::tr(refused).c_str());
         const std::string name = models::prettyName(nameOf(game::modelOf(target)));
         if (!game::playAsNpc(target)) return util::notify("Couldn't switch to %s (ViceHook.log)", name.c_str());
         becameNote(name);
@@ -132,7 +132,7 @@ void pruneSpawned() {
 // the last ped (Despawn Previous is the Ped Spawner's), so several can stand around together.
 void spawnBeside(uint64_t key, const std::string& label, std::function<void(const Ped&)> then = nullptr) {
     const bool dropPrev = g_despawnPrev && !then;
-    jobs::post(("Spawning " + label).c_str(), [key, label, dropPrev, then] {
+    jobs::post(util::fmt("Spawning %s", label.c_str()).c_str(), [key, label, dropPrev, then] {
         const bool loaded = game::loadModel(key, 6000);
         util::log("ped spawn \"%s\": key 0x%016llX loaded %d ped %d", label.c_str(), (unsigned long long)key, loaded, game::modelIsPed(key));
         if (!game::modelIsPed(key)) {
@@ -216,7 +216,7 @@ void saveNpcTo(int slot, bool inspector) {
     if (!slot) return util::notify("All %d slots are full: open one and replace it, or delete one", wardrobe::kSavedNpcs);
     std::string why;
     const Ped p = saveCandidate(inspector, &why);
-    if (!p.valid()) return util::notify("%s", why.c_str());
+    if (!p.valid()) return util::notify("%s", i18n::tr(why).c_str());
     g_saving = true;
     if (!jobs::post("Saving an NPC", [p, slot] {
             std::string what;
@@ -236,7 +236,7 @@ void spawnSavedNpc(int slot) {
 void becomeSavedNpc(int slot) {
     const uint64_t model = wardrobe::savedNpcModel(slot);
     if (!model) return util::notify("Saved NPC %d is empty", slot);
-    jobs::post(("Changing model to " + models::prettyName(nameOf(model))).c_str(), [slot] { wardrobe::becomeSavedNpc(slot); });
+    jobs::post(util::fmt("Changing model to %s", models::prettyName(nameOf(model)).c_str()).c_str(), [slot] { wardrobe::becomeSavedNpc(slot); });
 }
 
 void buildSavedNpcs() {
@@ -360,7 +360,7 @@ void buildSavedLooks() {
         m.info("Look", "The model and its look.", [name, l] { return util::fmt("%s, Look %d", name.c_str(), l.index); });
         m.action("Spawn in This Look", "Spawn this model 3 m in front of you, in this look.", [l] { spawnInLook(l); }).exp();
         m.action("Become This Look", "Become this model yourself, in this look. Peds > Restore Original Character brings you back.", [l, name] {
-            jobs::post(("Changing model to " + name).c_str(), [l] { wardrobe::becomeInLook(l.model, l.index); });
+            jobs::post(util::fmt("Changing model to %s", name.c_str()).c_str(), [l] { wardrobe::becomeInLook(l.model, l.index); });
         }).exp();
         m.action("Remove Star", "Take this look out of Saved Character Looks.", [l] {
             toggleSavedLook(l.model, l.index);
@@ -709,7 +709,7 @@ int buildMenu() {
         const Character cc = c;
         const std::string nm = charName(c);
         ch.action("Spawn " + nm, "Spawn this story character next to you (only while the game has the character loaded).", [cc, nm] {
-              jobs::post(("Spawning " + nm).c_str(), [cc, nm] {
+              jobs::post(util::fmt("Spawning %s", nm.c_str()).c_str(), [cc, nm] {
                   Ped p = characterPed(cc);
                   if (!game::exists(p)) return util::notify("%s isn't available at this point of the story", nm.c_str());
                   game::teleport(p, game::offset(game::me(), 0.f, 2.5f, 0.f));
@@ -717,7 +717,7 @@ int buildMenu() {
               });
           }).exp();
         ch.action("Become " + nm, "Switch your model to this character's model.", [cc, nm] {
-              jobs::post(("Becoming " + nm).c_str(), [cc, nm] {
+              jobs::post(util::fmt("Becoming %s", nm.c_str()).c_str(), [cc, nm] {
                   Ped p = characterPed(cc);
                   uint64_t key = game::exists(p) ? game::modelOf(p) : 0;
                   if (!key) return util::notify("%s isn't available at this point of the story", nm.c_str());

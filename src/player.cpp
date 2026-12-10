@@ -198,7 +198,7 @@ std::string cashText() {
     // 0.10.1: the cash of the character you control, from its own inventory ($0 when it has none yet)
     const wallet::Result r = wallet::creditSupported() ? wallet::cashOf(who, &own) : wallet::Result::Unsupported;
     if (r == wallet::Result::Ok) q = uint32_t(own);
-    else if (r == wallet::Result::NoOwnWallet) return s_text = "no wallet";
+    else if (r == wallet::Result::NoOwnWallet) return s_text = i18n::tr("no wallet");
     else if (!walletRecord(g, &q)) return s_text = "n/a";
     std::string digits = std::to_string(q), out;
     for (size_t i = 0; i < digits.size(); ++i) {
@@ -271,7 +271,7 @@ void buckChange(bool absolute) {
         if (after < before + amount && !absolute) util::notify("BuckMe holds at most %s here", money(wallet::kBuckMeCap).c_str());
     }
     else if (r == wallet::Result::AtLimit) util::notify("BuckMe is already at %s", money(wallet::kBuckMeCap).c_str());
-    else util::notify("BuckMe not changed: %s", wallet::text(r));
+    else util::notify("BuckMe not changed: %s", i18n::tr(wallet::text(r)).c_str());
 }
 // Add Cash (0.10.1): the game pays the character you control (a job: it waits for the game to book it). It works from $0,
 // and for an NPC or model you play as that has a wallet of its own. Where that can't run, the wallet's own change.
@@ -290,7 +290,7 @@ void addCash() {
         } else if (r == wallet::Result::AtLimit) {
             util::notify("The wallet is already at %s, the most it holds", money(wallet::kWalletCap).c_str());
         } else {
-            util::notify("Cash not changed: %s", wallet::text(r));
+            util::notify("Cash not changed: %s", i18n::tr(wallet::text(r)).c_str());
         }
     });
 }
@@ -302,7 +302,7 @@ void cashChange(bool absolute) {
         util::notify("Cash %s -> %s. The game shows it after your next purchase or shop visit", money(before).c_str(), money(after).c_str());
         if (after < before + amount && !absolute) util::notify("The wallet holds at most %s; bigger purchases come out of your BuckMe account", money(wallet::kWalletCap).c_str());
     }
-    else util::notify("Cash not changed: %s", wallet::text(r));
+    else util::notify("Cash not changed: %s", i18n::tr(wallet::text(r)).c_str());
     if (r == wallet::Result::Ok) noteCashChanged();
 }
 
@@ -328,7 +328,7 @@ void moneyLockTick(double now) {
             if (!jobs::post("Refilling locked cash", [who, want] {
                     int64_t before = 0, after = 0;
                     const wallet::Result r = wallet::credit(who, want, &before, &after);
-                    util::log("player: locked cash was empty: paid %lld back in (%s)", (long long)want, wallet::text(r));
+                    util::log("player: locked cash was empty: paid %lld back in (%s)", (long long)want, i18n::tr(wallet::text(r)).c_str());
                     g_refilling = false;
                 }))
                 g_refilling = false;
@@ -616,20 +616,20 @@ int buildMenu() {
     {
         std::string why;
         const bool ok = wallet::supported(&why);
-        const char* tail = " The Cash row above shows the new amount at once, but the game's own cash display only catches up after your next "
+        const std::string tail = i18n::tr(" The Cash row above shows the new amount at once, but the game's own cash display only catches up after your next "
                            "purchase or when you open a shop. The wallet holds at most $20,000 (the game's own limit; shops take cash for purchases up to $1,000 "
-                           "and charge bigger ones to your BuckMe account). Works through the game's inventory code on game build 1.0.2.1 only.";
+                           "and charge bigger ones to your BuckMe account). Works through the game's inventory code on game build 1.0.2.1 only.");
         const bool pays = ok && wallet::creditSupported();
         ui::get(cashM)
-            .action("Add Cash", !ok ? "Not available: " + why + "."
-                                    : pays ? std::string("Pays the Cash Amount to the character you control, the way the game pays you: it works from $0, "
+            .action("Add Cash", !ok ? util::fmt("Not available: %s.", i18n::tr(why).c_str())
+                                    : pays ? i18n::tr("Pays the Cash Amount to the character you control, the way the game pays you: it works from $0, "
                                                          "and for an NPC or model you play as that has a wallet of its own.") + tail
-                                           : std::string("Adds the Cash Amount to your wallet (it needs at least $1 in it first).") + tail,
+                                           : i18n::tr("Adds the Cash Amount to your wallet (it needs at least $1 in it first).") + tail,
                     [] { addCash(); });
         if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
         ui::get(cashM)
-            .action("Set Cash", ok ? std::string("Sets your story character's wallet to exactly the Cash Amount. An empty wallet ($0) has no cash item "
-                                                 "to set: use Add Cash first.") + tail : "Not available: " + why + ".", [] { cashChange(true); });
+            .action("Set Cash", ok ? i18n::tr("Sets your story character's wallet to exactly the Cash Amount. An empty wallet ($0) has no cash item "
+                                                 "to set: use Add Cash first.") + tail : util::fmt("Not available: %s.", i18n::tr(why).c_str()), [] { cashChange(true); });
         if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
         ui::get(cashM).toggle("Lock Cash", &g_lockCash, "Keeps your story character's wallet at what it holds now: money you spend "
                               "comes back, money you pick up goes away, within a couple of seconds (spent to $0, it's paid back in). "
@@ -641,12 +641,12 @@ int buildMenu() {
             util::notify("Cash locked on %s", money(g_lockedCash).c_str());
         });
         if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
-        const char* buckTail = " Your bank balance is BuckMe plus any savings account; Add raises BuckMe. The row above shows the new balance at once; the "
-                               "game's bank screens catch up when you open them. At most $999,999,999. Works through the game's inventory code on game build 1.0.2.1 only.";
+        const std::string buckTail = i18n::tr(" Your bank balance is BuckMe plus any savings account; Add raises BuckMe. The row above shows the new balance at once; the "
+                               "game's bank screens catch up when you open them. At most $999,999,999. Works through the game's inventory code on game build 1.0.2.1 only.");
         ui::get(cashM)
             .info("BuckMe", "Your bank balance as the game counts it (BuckMe plus any savings account), refreshed once a second. n/a while it can't be read.", buckText).exp()
             .list("BuckMe Amount", &g_buckIdx, buckLabels(), "The amount Add BuckMe adds to your BuckMe balance.").exp()
-            .action("Add BuckMe", ok ? std::string("Adds the BuckMe Amount to your BuckMe balance.") + buckTail : "Not available: " + why + ".", [] { buckChange(false); });
+            .action("Add BuckMe", ok ? i18n::tr("Adds the BuckMe Amount to your BuckMe balance.") + buckTail : util::fmt("Not available: %s.", i18n::tr(why).c_str()), [] { buckChange(false); });
         if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
         ui::get(cashM).toggle("Lock BuckMe", &g_lockBuck, "Keeps your BuckMe balance from going down: what you spend from it is put "
                               "back within a couple of seconds (money you earn stays). Add BuckMe raises the amount it keeps.", [] {

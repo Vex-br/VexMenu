@@ -296,7 +296,7 @@ std::string itemName(uint32_t id) {
 // live look, as when it's picked in a category.
 void applyList(const std::string& list, std::string what) {
     keepOff("you changed into an outfit");
-    jobs::post(("Changing into " + what).c_str(), [list, what] {
+    jobs::post(util::fmt("Changing into %s", what.c_str()).c_str(), [list, what] {
         if (!reload()) return util::notify("Wardrobe unavailable: %s", g_cWhy.c_str());
         int n = 0;
         std::vector<uint32_t> want, live, wentOn, cameOff;
@@ -356,7 +356,8 @@ void applyList(const std::string& list, std::string what) {
         if (look == Look::NotHere) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d item%s), worn the next time %s appears").c_str(), whoLabel().c_str(), what.c_str(), n,
                                                 n == 1 ? "" : "s", whoLabel().c_str());
         else if (look == Look::Failed) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d), but it couldn't be shown: %s").c_str(), whoLabel().c_str(), what.c_str(), n, g_lookWhy.c_str());
-        else util::notify("%s: %s (%d item%s changed)", whoLabel().c_str(), what.c_str(), n, n == 1 ? "" : "s");
+        else util::notify(n == 1 ? "%s: %s (%d item changed)" : "%s: %s (%d items changed)",
+                          whoLabel().c_str(), what.c_str(), n);
         ui::refresh();
     });
 }
@@ -633,7 +634,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
             return util::notify(i18n::tr("%s stays on: the game keeps %s. Put another one on instead").c_str(), name.c_str(), util::lower(kCats[c->cat].name).c_str());
     }
     if (on) keepOff("you put something on");
-    jobs::post((on ? "Wearing " + name : "Taking off " + name).c_str(), [id, name, on] {
+    jobs::post(util::fmt(on ? "Wearing %s" : "Taking off %s", name.c_str()).c_str(), [id, name, on] {
         if (!reload()) return util::notify("Wardrobe unavailable: %s", g_cWhy.c_str());
         std::vector<uint32_t> wentOn, cameOff;
         if (on) {
@@ -784,7 +785,7 @@ void search(int menuId) {
 
 void header(ui::Menu& m) {
     if (!g_cOk) {
-        m.info("Wardrobe", g_cWhy.empty() ? "Not read yet." : g_cWhy, [] { return std::string("unavailable"); });
+        m.info("Wardrobe", g_cWhy.empty() ? "Not read yet." : g_cWhy, [] { return i18n::tr("unavailable"); });
     }
 }
 
@@ -1994,7 +1995,7 @@ void buildLiveMenus() {
                          const Ped q = liveTarget();
                          if (!alive(q)) return util::notify(i18n::tr("No ped to dress: select one first").c_str());
                          std::string why;
-                         if (!saveOutfit(q, n, &why)) return util::notify("%s", why.c_str());
+                         if (!saveOutfit(q, n, &why)) return util::notify("%s", i18n::tr(why).c_str());
                          util::Ini in2;
                          in2.load(outfitsPath());
                          util::notify(i18n::tr("Saved outfit %d: %s").c_str(), n, slotSummary(readSlot(in2, n)).c_str());
@@ -2551,7 +2552,7 @@ static Outfit npcOutfit(const Ped& p, const char* tag, bool* exactOut, int* shar
 bool saveNpc(const Ped& p, int slot, std::string* what) {
     std::string w;
     if (!what) what = &w;
-    if (slot < 1 || slot > kSavedNpcs) { *what = "No such slot"; return false; }
+    if (slot < 1 || slot > kSavedNpcs) { *what = i18n::tr("No such slot"); return false; }
     if (!alive(p)) { *what = i18n::tr("That ped is gone"); return false; }
     bool exact = false;
     int shared = 0;

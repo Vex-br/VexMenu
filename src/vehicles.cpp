@@ -571,7 +571,7 @@ void cycleVersion(int dir) {
     if (!vpresets::supported()) return util::notify(i18n::tr("Presets need natives this game build doesn't have").c_str());
     const std::vector<uint32_t> list = vpresets::possible(v);
     const models::Model* m = models::find(models::VEHICLES, game::modelOf(v));
-    const std::string name = m ? models::prettyName(m->name) : std::string("This vehicle");
+    const std::string name = m ? models::prettyName(m->name) : i18n::tr("This vehicle");
     if (list.empty()) {
         g_versionText.clear();
         return util::notify(i18n::tr("%s: the game lists no presets for it").c_str(), name.c_str());
@@ -709,7 +709,7 @@ int buildOptions() {
     std::vector<std::string> powers(std::begin(kPowerNames), std::end(kPowerNames));
     ui::get(id)
         .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check.")
-        .val([] { return std::string(speedometer::enabled() ? "On" : "Off"); })
+        .val([] { return i18n::tr(speedometer::enabled() ? "On" : "Off"); })
         .action(i18n::tr("Next Preset"), i18n::tr("Puts the next of the game's presets for the car you're in: paint and trim on a plain car (a "
                 "Lowline has 4), department and livery on a police car (a police Lowline has 6). Add Current Vehicle to List "
                 "keeps the one you pick."), [] { cycleVersion(+1); })

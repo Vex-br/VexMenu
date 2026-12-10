@@ -240,7 +240,7 @@ std::string carriedNames(int kind) {
     std::string s;
     for (uint32_t h : g_bodyCache)
         if (kindOf(h) == kind) s += (s.empty() ? "" : ", ") + nameOf(h);
-    return s.empty() ? std::string("none") : s;
+    return s.empty() ? i18n::tr("none") : s;
 }
 
 std::vector<uint32_t> carriedOfKind(const Ped& p, int kind) {
@@ -294,7 +294,7 @@ std::string describe(const std::vector<uint32_t>& weapons) {
         out += util::fmt("%s%s: %s.", out.empty() ? "" : " ", kKindName[k], names.c_str());
     }
     if (!extra.empty()) out += " Not carried (no room): " + extra + ".";
-    return out.empty() ? std::string("None of its weapons are in this game build.") : out;
+    return out.empty() ? i18n::tr("None of its weapons are in this game build.") : out;
 }
 
 // Remove everything of one kind from your body. True when none is left. Worker fiber.
@@ -534,12 +534,12 @@ void buildLoadoutMenus() {
             const Loadout lo = preset(i);
             m.action(lo.name, "Equip: " + describe(lo.weapons) + " Replaces what you carry of those kinds; nothing is dropped.",
                      [i] { apply(preset(i), false); })
-                .val([] { return std::string("Preset"); });
+                .val([] { return i18n::tr("Preset"); });
         }
         for (size_t i = 0; i < g_saved.size(); ++i) {
             const int idx = int(i);
             m.link(g_saved[i].name, g_savedMenu, describe(g_saved[i].weapons), [idx] { g_savedSel = idx; })
-                .val([] { return std::string("Yours"); });
+                .val([] { return i18n::tr("Yours"); });
         }
     };
 
@@ -751,7 +751,7 @@ int buildMenu() {
             uint32_t w = currentWeapon(game::me());
             validate();
             const Weapon* k = find(w);
-            return k ? k->name : (w == kUnarmed ? std::string("Unarmed") : util::fmt("0x%08X", w));
+            return k ? k->name : (w == kUnarmed ? i18n::tr("Unarmed") : util::fmt("0x%08X", w));
         });
 
     ui::get(giveM).rebuild = [](ui::Menu& m) {
@@ -776,7 +776,7 @@ int buildMenu() {
             const uint32_t h = w.hash;
             const std::string nm = i18n::nameHash("weapon", h, w.name);
             m.action(nm, util::fmt("Put the %s (0x%08X) in your hands, with full ammo. If that kind is full (2 long guns, 2 handguns, 1 melee), it replaces one of them; nothing is dropped.", nm.c_str(), h), [h, nm] {
-                jobs::post(("Giving " + nm).c_str(), [h, nm] {
+                jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [h, nm] {
                     if (give(game::me(), h, true)) { g_bodyAt = -1; util::notify("%s", nm.c_str()); }
                     else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
                 });
