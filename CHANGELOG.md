@@ -5,6 +5,18 @@ Entries up to 0.10.1-alpha are the upstream Kerosene history. The project was na
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.10.4-alpha (2026-12-10)
+
+**Verde Brasil now uses a dark panel with a green and gold frame.**
+
+Changed
+
+- **Verde Brasil finish.** A gradient banner, dark translucent rows, a green selection and gold details.
+
+Fixed
+
+- **Theme frame and glow.** Pixel values use their own range instead of the screen fraction limit.
+
 ## 0.10.3-alpha (2026-12-10)
 
 **Verde Brasil is the new default theme.**

@@ -40,8 +40,8 @@ SIZES  (fractions of the screen, like the defaults below)
   text_scale = 1.0            multiplies every text size (0.5 - 2)
   size_scale = 1.0            multiplies the banner, bars and rows (0.5 - 2)
   rows_visible = 11           rows shown before scrolling (4 - 20)
-  border_width = 0            frame thickness in pixels
-  glow_size = 0               glow size in pixels
+  border_width = 0            frame thickness in pixels (0 to 6)
+  glow_size = 0               glow size in pixels (0 to 24)
 
 IMAGES  (PNG)
   logo_image                  replaces the VexMenu logo in the banner (logo_scale = 1.0 sizes it)

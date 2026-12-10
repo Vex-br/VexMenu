@@ -58,8 +58,7 @@ const Accent kAccents[] = {
     X(BannerH, 0.088f, "banner_height") X(TitleH, 0.036f, "title_height") X(CrumbH, 0.024f, "breadcrumb_height") \
     X(RowH, 0.0335f, "row_height") X(PadX, 0.012f, "padding") X(FooterRowH, 0.021f, "footer_row_height") \
     X(TextTitle, 0.022f, "text_title") X(TextRow, 0.0180f, "text_row") X(TextDesc, 0.0150f, "text_description") \
-    X(TextSmall, 0.0135f, "text_small") X(TextFooter, 0.0125f, "text_footer") X(BorderPx, 0.f, "border_width") \
-    X(GlowPx, 0.f, "glow_size")
+    X(TextSmall, 0.0135f, "text_small") X(TextFooter, 0.0125f, "text_footer")
 namespace th {
 #define X(v, d, k) uint32_t v = d;
 VEXMENU_THEME_COLORS(X)
@@ -68,6 +67,7 @@ VEXMENU_THEME_COLORS(X)
 VEXMENU_THEME_SIZES(X)
 #undef X
 int MaxVisible = 11;
+float BorderPx = 0.f, GlowPx = 0.f;
 constexpr float SliderBoxW = 0.076f, ListBoxW = 0.104f;
 constexpr float TitleAspect = 1024.0f / 128.0f;   // VexMenu\titles\*.png canvas
 // Segoe UI (ViceHook's overlay font): baseline 1.079 em below the box top, cap height 0.70 em.
@@ -163,6 +163,7 @@ void applyTheme() {
     VEXMENU_THEME_SIZES(X)
 #undef X
     th::MaxVisible = 11;
+    th::BorderPx = th::GlowPx = 0.f;
     g_look = ThemeLook{};
     g_appliedFile.clear();
     g_applied = idx;
@@ -207,6 +208,9 @@ void applyTheme() {
 #define X(v, d, k) th::v = std::max(0.f, std::min(0.3f, ini.getf(k, th::v)));
     VEXMENU_THEME_SIZES(X)
 #undef X
+    // Frame and glow use pixels; the other dimensions use fractions of the screen.
+    th::BorderPx = std::clamp(ini.getf("border_width", 0.f), 0.f, 6.f);
+    th::GlowPx = std::clamp(ini.getf("glow_size", 0.f), 0.f, 24.f);
     for (float* t : {&th::TextTitle, &th::TextRow, &th::TextDesc, &th::TextSmall, &th::TextFooter}) *t *= textScale;
     for (float* t : {&th::BannerH, &th::TitleH, &th::CrumbH, &th::RowH, &th::FooterRowH}) *t *= sizeScale;
     th::MaxVisible = std::max(4, std::min(20, ini.geti("rows_visible", th::MaxVisible)));
