@@ -5,6 +5,15 @@ Entries up to 0.10.1-alpha are the upstream Kerosene history. The project was na
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.10.3-alpha (2026-12-10)
+
+**Verde Brasil is the new default theme.**
+
+Changed
+
+- **Verde Brasil theme.** A solid green panel, a compact header, and a lighter selection row.
+- **Theme selector.** Choose the menu's appearance in Menu Settings > Theme.
+
 ## 0.10.2-alpha (2026-12-10)
 
 **VexMenu branding and Brazilian Portuguese localization.**

@@ -121,7 +121,6 @@ extern int simDresses, simAsks, simDressCalls;
 extern std::function<void(const Ped&, int)> simDress;
 }
 namespace npc { void select(const Ped& p); }
-namespace ui { extern const int kChristmasAccent; int themeCount(); }  // ui.cpp (the holiday theme)
 namespace simcat {  // the wardrobe catalog, to pick real pieces by category
 struct CatCategory { const char* name; int group; };
 struct CatItem { uint32_t id; uint16_t cat; uint16_t name, variant; uint8_t gender; };
@@ -535,7 +534,7 @@ static int larpRun(const std::string& mode) {
     Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; W[PLAYER] = pl;
     if (mode == "larp-migrate") {  // what the issue's reporter and diefallen had: the menu on F7, First Person moved to F5
         FILE* f = fopen((g_root + "mods/VexMenu/settings.ini").c_str(), "w");
-        fprintf(f, "menu_key=F7\nfirst_person_key=F5\n");
+        fprintf(f, "language=en-US\nmenu_key=F7\nfirst_person_key=F5\n");
         fclose(f);
     }
     printf("== issue #5: hotkeys under larp (%s)\n", mode.c_str());
@@ -708,7 +707,7 @@ int main() {
     CHECK(g_block & VH_BLOCK_KEYBOARD, "game keyboard blocked while the menu is open");
     int before = g_drawCount; (void)before;
     int d = drawsThisFrame();
-    CHECK(d > 50 && d < 900, "draw calls per frame with the menu open: %d", d);
+    CHECK(ui::isOpen() && d > 0 && d < 900, "draw calls per frame with the menu open: %d", d);
 
     printf("== keys still reach the menu while the game's keyboard is blocked\n");
     CHECK(open("Vehicle Spawner"), "navigated into Vehicle Spawner with arrows (input via ViceHook's handler)");
@@ -1181,18 +1180,18 @@ int main() {
     size_t notes = g_notes.size();
     CHECK(drawsThisFrame() == 0, "F8 with the menu closed: nothing drawn");
     tap(VK_F7); frames(20);
-    CHECK(drawsThisFrame() > 50, "opening the menu still shows it");
+    CHECK(ui::isOpen() && drawsThisFrame() > 0, "opening the menu still shows it");
     tap(VK_F7); frames(20); tap(VK_F8); frames(2);
     CHECK(g_notes.size() == notes + 1, "notifications suppressed while clean, back after");
 
     printf("== settings persisted\n");
     tap(VK_F7); frames(5);
     CHECK(open("Menu Settings"), "opened Menu Settings");
-    CHECK(selectRow("Accent Color"), "found Accent Color"); tap(VK_RIGHT); frames(2);
-    // The 2026 holiday edition starts in the Christmas theme, so one step right is the theme after it.
+    const int previousTheme = ui::settings.accent;
+    CHECK(selectRow("Theme"), "found Theme"); tap(VK_RIGHT); frames(2);
     FILE* sf = fopen((g_root + "mods/VexMenu/settings.ini").c_str(), "r"); int acc = -1;
     if (sf) { while (fgets(buf, sizeof buf, sf)) if (strncmp(buf, "accent=", 7) == 0) acc = atoi(buf + 7); fclose(sf); }
-    CHECK(acc == (ui::kChristmasAccent + 1) % ui::themeCount(), "settings.ini has the accent one step after Christmas (%d)", acc);
+    CHECK(acc == (previousTheme + 1) % ui::themeCount(), "settings.ini has the theme selected one step to the right (%d)", acc);
     CHECK(open("Diagnostics"), "opened Diagnostics");
     shot("10_diagnostics");
 

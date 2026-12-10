@@ -7,4 +7,6 @@ VICEHOOK=${VICEHOOK:-../../../vicehook}
 python3 gen_native_db.py "$VICEHOOK/data/natives-1794606036.json"
 g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src sim.cpp addons_test.cpp bodyshape_test.cpp ../../src/*.cpp -o sim
 rm -rf run && mkdir -p run/mods/VexMenu && cp -r ../../data/* run/mods/VexMenu/
+# Navigation tests match the English reference labels.
+printf 'language=en-US\n' > run/mods/VexMenu/settings.ini
 VEXMENU_SIM_ROOT="$PWD/run/" ./sim

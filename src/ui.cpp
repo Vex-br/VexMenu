@@ -91,7 +91,7 @@ double g_nextWatch = 0;
 uint32_t g_acc = 0, g_acc2 = 0;
 struct ThemeLook {
     bool snow = false, candy = false, stripes = true, bannerLines = true, site = true, version = true,
-         pageTitles = true, selBar = true;
+         pageTitles = true, selBar = true, compact = false;
     int logo = -1, banner = -1, background = -1, selection = -1, description = -1, footer = -1;
     float logoAspect = 1.f, logoScale = 1.f, bannerAlpha = 1.f, backgroundAlpha = 1.f, selectionAlpha = 1.f;
 };
@@ -219,6 +219,7 @@ void applyTheme() {
     flag("show_version", &g_look.version);
     flag("page_title_images", &g_look.pageTitles);
     flag("selection_bar", &g_look.selBar);
+    flag("compact", &g_look.compact);
     g_look.logo = themeImage(ini, "logo_image", &g_look.logoAspect);
     g_look.banner = themeImage(ini, "banner_image");
     g_look.background = themeImage(ini, "background_image");
@@ -1453,74 +1454,83 @@ void drawMenu() {
             rect(x - g, y - gy, w + g * 2.f, s_lastH + gy * 2.f, WithA(th::Glow, uint32_t(ga * g_alpha / 5.f)));
         }
     }
-    vgrad(x, y, w, th::BannerH, builtinXmas ? xmas::BannerTop : th::BannerTop, builtinXmas ? xmas::BannerBottom : th::BannerBottom);
-    if (g_look.banner >= 0) drawImage(g_look.banner, x, y, w, th::BannerH, g_alpha * g_look.bannerAlpha);
-    if (snowOn) xmas::snow(x, y, w, th::BannerH, 34, 0xC8);
-    if (g_look.bannerLines)
-        for (int i = 0; i < 3; ++i)
-            rect(x, y + th::BannerH - PY(7.f + i * 6.f), w, PY(1), WithA(acc2, uint32_t(0x34 - i * 0x10)));
-    hgrad(x, y, w, PY(2), acc, acc2);
-    int logo = settings.showLogo ? (g_look.logo >= 0 ? g_look.logo : logoTex()) : -1;
-    const float logoAspect = g_look.logo >= 0 && g_look.logoAspect > 0.f ? g_look.logoAspect : g_logoAspect;
-    if (logo >= 0) {
-        float lh = th::BannerH * 0.70f * g_look.logoScale, lw = lh * logoAspect * (g_winH / g_winW);
-        if (lw > w * 0.80f) { lw = w * 0.80f; lh = lw / (logoAspect * (g_winH / g_winW)); }
-        drawImage(logo, SnapX(x + (w - lw) * 0.5f), SnapY(y + (th::BannerH - lh) * 0.45f), lw, lh, g_alpha);
-    } else {
-        float cx = x + w * 0.5f, cy = y + th::BannerH * 0.46f;
-        text(VEXMENU_NAME, cx + PX(3), cy + PY(3), 0.044f, WithA(acc2, 0xB0), 1);
-        text(VEXMENU_NAME, cx, cy, 0.044f, acc, 1);
+    if (!g_look.compact) {
+        vgrad(x, y, w, th::BannerH, builtinXmas ? xmas::BannerTop : th::BannerTop, builtinXmas ? xmas::BannerBottom : th::BannerBottom);
+        if (g_look.banner >= 0) drawImage(g_look.banner, x, y, w, th::BannerH, g_alpha * g_look.bannerAlpha);
+        if (snowOn) xmas::snow(x, y, w, th::BannerH, 34, 0xC8);
+        if (g_look.bannerLines)
+            for (int i = 0; i < 3; ++i)
+                rect(x, y + th::BannerH - PY(7.f + i * 6.f), w, PY(1), WithA(acc2, uint32_t(0x34 - i * 0x10)));
+        hgrad(x, y, w, PY(2), acc, acc2);
+        int logo = settings.showLogo ? (g_look.logo >= 0 ? g_look.logo : logoTex()) : -1;
+        const float logoAspect = g_look.logo >= 0 && g_look.logoAspect > 0.f ? g_look.logoAspect : g_logoAspect;
+        if (logo >= 0) {
+            float lh = th::BannerH * 0.70f * g_look.logoScale, lw = lh * logoAspect * (g_winH / g_winW);
+            if (lw > w * 0.80f) { lw = w * 0.80f; lh = lw / (logoAspect * (g_winH / g_winW)); }
+            drawImage(logo, SnapX(x + (w - lw) * 0.5f), SnapY(y + (th::BannerH - lh) * 0.45f), lw, lh, g_alpha);
+        } else {
+            float cx = x + w * 0.5f, cy = y + th::BannerH * 0.46f;
+            text(VEXMENU_NAME, cx + PX(3), cy + PY(3), 0.044f, WithA(acc2, 0xB0), 1);
+            text(VEXMENU_NAME, cx, cy, 0.044f, acc, 1);
+        }
+        if (g_look.version)
+            text("v" VEXMENU_VERSION_STRING, x + w - PX(8), y + th::BannerH - PY(12), th::TextFooter - 0.001f, WithA(th::TextDim, 0xC0), 2);
+        // Brand signature opposite the version. Keep the theme's existing site flag for compatibility.
+        if (g_look.site) {
+            const char* site = VEXMENU_NAME;
+            const float sx = SnapX(x + PX(9)), sy = SnapY(y + th::BannerH - PY(12)), sz = th::TextFooter - 0.001f;
+            const uint32_t glow = WithA(acc, 0x3A);
+            static const int kOff[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+            for (const auto& o : kOff) text(site, sx + PX(float(o[0])), sy + PY(float(o[1])), sz, glow, 0);
+            text(site, sx, sy, sz, 0xF4EEFFFF, 0);
+        }
+        if (snowOn) xmas::snowCap(x, y, w);
+        hgrad(x, y + th::BannerH - PY(2), w, PY(2), acc, acc2);
+        y += th::BannerH;
     }
-    if (g_look.version)
-        text("v" VEXMENU_VERSION_STRING, x + w - PX(8), y + th::BannerH - PY(12), th::TextFooter - 0.001f, WithA(th::TextDim, 0xC0), 2);
-    // Brand signature opposite the version. Keep the theme's existing site flag for compatibility.
-    if (g_look.site) {
-        const char* site = VEXMENU_NAME;
-        const float sx = SnapX(x + PX(9)), sy = SnapY(y + th::BannerH - PY(12)), sz = th::TextFooter - 0.001f;
-        const uint32_t glow = WithA(acc, 0x3A);
-        static const int kOff[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
-        for (const auto& o : kOff) text(site, sx + PX(float(o[0])), sy + PY(float(o[1])), sz, glow, 0);
-        text(site, sx, sy, sz, 0xF4EEFFFF, 0);
-    }
-    if (snowOn) xmas::snowCap(x, y, w);
-    hgrad(x, y + th::BannerH - PY(2), w, PY(2), acc, acc2);
-    y += th::BannerH;
 
     // 2. Title bar
     rect(x, y, w, th::TitleH, th::TitleBar);
-    if (builtinXmas || g_look.candy) {  // candy cane
-        const float bh = th::TitleH - PY(16), seg = PY(4);
-        for (int k = 0; float(k) * seg < bh; ++k)
-            rect(x, y + PY(8) + float(k) * seg, PX(3), std::min(seg, bh - float(k) * seg), (k & 1) ? 0xFFFFFFFF : acc);
+    const float tcy = y + th::TitleH * 0.5f;
+    if (g_look.compact) {
+        const std::string title = g_nav.size() == 1 ? VEXMENU_NAME : i18n::tr(m.title);
+        text(fit(title, w - th::PadX * 2.f, th::TextTitle), x + th::PadX, tcy, th::TextTitle, th::TextSel, 0);
     } else {
-        rect(x, y + PY(8), PX(3), th::TitleH - PY(16), acc2);
-    }
-    float tcy = y + th::TitleH * 0.5f;
-    int tt = g_look.pageTitles ? titleTex(m) : -1;
-    if (tt >= 0) {
-        float h = th::TitleH * 0.66f, tw = h * th::TitleAspect * (g_winH / g_winW);
-        drawImage(tt, SnapX(x + th::PadX), SnapY(tcy - h * 0.5f), tw, h, g_alpha);
-    } else {
-        std::string title = g_nav.size() == 1 ? i18n::tr("MAIN MENU") : upperHeading(i18n::tr(m.title));
-        if (pd::ready() && !hasNonAscii(title)) {
-            float cap = th::TitleH * 0.50f;
-            const float tw = pd::width(title, cap), room = w * 0.68f;
-            if (tw > room) cap *= room / tw;
-            pd::draw(title, x + th::PadX, tcy, cap, pd::White, 1.f, 0);
+        if (builtinXmas || g_look.candy) {  // candy cane
+            const float bh = th::TitleH - PY(16), seg = PY(4);
+            for (int k = 0; float(k) * seg < bh; ++k)
+                rect(x, y + PY(8) + float(k) * seg, PX(3), std::min(seg, bh - float(k) * seg), (k & 1) ? 0xFFFFFFFF : acc);
         } else {
-            textShadow(fit(title, w * 0.68f, th::TextTitle), x + th::PadX, tcy, th::TextTitle, th::TextSel, 0);
+            rect(x, y + PY(8), PX(3), th::TitleH - PY(16), acc2);
         }
+        int tt = g_look.pageTitles ? titleTex(m) : -1;
+        if (tt >= 0) {
+            float h = th::TitleH * 0.66f, tw = h * th::TitleAspect * (g_winH / g_winW);
+            drawImage(tt, SnapX(x + th::PadX), SnapY(tcy - h * 0.5f), tw, h, g_alpha);
+        } else {
+            std::string title = g_nav.size() == 1 ? i18n::tr("MAIN MENU") : upperHeading(i18n::tr(m.title));
+            if (pd::ready() && !hasNonAscii(title)) {
+                float cap = th::TitleH * 0.50f;
+                const float tw = pd::width(title, cap), room = w * 0.68f;
+                if (tw > room) cap *= room / tw;
+                pd::draw(title, x + th::PadX, tcy, cap, pd::White, 1.f, 0);
+            } else {
+                textShadow(fit(title, w * 0.68f, th::TextTitle), x + th::PadX, tcy, th::TextTitle, th::TextSel, 0);
+            }
+        }
+        text(util::fmt("%d / %d", n > 0 ? f.sel + 1 : 0, n), x + w - th::PadX, tcy, th::TextSmall, th::TextDim, 2);
     }
-    text(util::fmt("%d / %d", n > 0 ? f.sel + 1 : 0, n), x + w - th::PadX, tcy, th::TextSmall, th::TextDim, 2);
     y += th::TitleH;
 
     // 3. Breadcrumb (+ search filter)
-    rect(x, y, w, th::CrumbH, th::CrumbBar);
-    std::string crumb = breadcrumb(w - th::PadX * 2.f - (m.filter.empty() ? 0.f : 0.08f));
-    text(crumb, x + th::PadX, y + th::CrumbH * 0.5f, th::TextSmall, th::TextDim, 0);
-    if (!m.filter.empty())
-        text("\"" + fit(m.filter, 0.07f, th::TextSmall) + "\"", x + w - th::PadX, y + th::CrumbH * 0.5f, th::TextSmall, acc2, 2);
-    y += th::CrumbH;
+    if (!g_look.compact || !m.filter.empty()) {
+        rect(x, y, w, th::CrumbH, th::CrumbBar);
+        std::string crumb = breadcrumb(w - th::PadX * 2.f - (m.filter.empty() ? 0.f : 0.08f));
+        text(crumb, x + th::PadX, y + th::CrumbH * 0.5f, th::TextSmall, th::TextDim, 0);
+        if (!m.filter.empty())
+            text("\"" + fit(m.filter, 0.07f, th::TextSmall) + "\"", x + w - th::PadX, y + th::CrumbH * 0.5f, th::TextSmall, acc2, 2);
+        y += th::CrumbH;
+    }
 
     // 4. Rows
     const int vis = std::min(n, th::MaxVisible);
@@ -1533,6 +1543,7 @@ void drawMenu() {
     } else {
         float hy = y + g_hl * th::RowH;
         if (g_look.selection >= 0) drawImage(g_look.selection, x, hy, w, th::RowH, g_alpha * g_look.selectionAlpha);
+        else if (g_look.compact) rect(x, hy, w, th::RowH, selc);
         else hgrad(x, hy, w, th::RowH, WithA(selc, 0x58), WithA(selc, 0x1C));
         if (g_look.selBar) {
             rect(x, hy, PX(4), th::RowH, selc);
@@ -1557,8 +1568,8 @@ void drawMenu() {
             float thumbY = ty + (tH - thumbH) * float(f.top) / float(n - vis);
             rect(tx, ty, PX(3), tH, th::Track);
             rect(tx, thumbY, PX(3), thumbH, acc);
-            if (f.top > 0) hgrad(x, y, w, PY(2), WithA(acc2, 0), acc2);
-            if (f.top + vis < n) hgrad(x, y + listH - PY(2), w, PY(2), acc2, WithA(acc2, 0));
+            if (!g_look.compact && f.top > 0) hgrad(x, y, w, PY(2), WithA(acc2, 0), acc2);
+            if (!g_look.compact && f.top + vis < n) hgrad(x, y + listH - PY(2), w, PY(2), acc2, WithA(acc2, 0));
         }
     }
     y += listH;
@@ -1575,18 +1586,22 @@ void drawMenu() {
     static float s_descW = -1.f;
     static std::vector<std::string> s_lines;
     const float descW = w - th::PadX * 2.f - PX(6);
-    if (desc != s_descKey || descW != s_descW) {
+    static float s_descSize = 0.f;
+    if (desc != s_descKey || descW != s_descW || th::TextDesc != s_descSize) {
         s_lines = wrap(desc, descW, th::TextDesc, 3);
         s_descKey = desc;
         s_descW = descW;
+        s_descSize = th::TextDesc;
     }
     const std::vector<std::string>& lines = s_lines;
     float lineH = th::TextDesc * 1.38f;
     float descH = PY(12) + lineH * float(std::max<size_t>(lines.size(), 1));
     rect(x, y, w, descH, th::DescBg);
     if (g_look.description >= 0) drawImage(g_look.description, x, y, w, descH, g_alpha);
-    hgrad(x, y, w, PY(1), WithA(acc, 0xA0), WithA(acc2, 0x40));
-    rect(x, y + PY(6), PX(2), descH - PY(12), acc2);
+    if (!g_look.compact) {
+        hgrad(x, y, w, PY(1), WithA(acc, 0xA0), WithA(acc2, 0x40));
+        rect(x, y + PY(6), PX(2), descH - PY(12), acc2);
+    }
     for (size_t i = 0; i < lines.size(); ++i)
         text(lines[i], x + th::PadX + PX(4), y + PY(6) + lineH * (float(i) + 0.5f), th::TextDesc, th::TextDim, 0);
     y += descH;
@@ -1599,7 +1614,7 @@ void drawMenu() {
         float fh = th::FooterRowH;
         rect(x, y, w, fh * 2.f + PY(4), th::FooterBg);
         if (g_look.footer >= 0) drawImage(g_look.footer, x, y, w, fh * 2.f + PY(4), g_alpha);
-        hgrad(x, y + fh * 2.f + PY(2), w, PY(2), acc, acc2);
+        if (!g_look.compact) hgrad(x, y + fh * 2.f + PY(2), w, PY(2), acc, acc2);
         float r1 = y + PY(2) + fh * 0.5f, r2 = r1 + fh;
         if (!g_usingPad) {
             footerCell(i18n::tr("Up/Down: Navigate").c_str(), x, w * 0.5f, r1, true);
@@ -1617,7 +1632,7 @@ void drawMenu() {
             footerCell(i18n::tr("RB+Left: Close").c_str(), x + w * 2.f / 3.f, w / 3.f, r2, true);
         }
         y += fh * 2.f + PY(4);
-    } else {
+    } else if (!g_look.compact) {
         hgrad(x, y, w, PY(2), acc, acc2);
         y += PY(2);
     }

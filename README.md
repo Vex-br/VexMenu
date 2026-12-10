@@ -2,7 +2,8 @@
 
 ![VexMenu](data/banner.png)
 
-Menu brasileiro para o modo história de GTA VI. O projeto deriva do
+Menu brasileiro para o modo história de GTA VI, com **PT-BR** e **Verde Brasil**
+como padrões. Troque o visual em **Configurações do menu > Tema**. O projeto deriva do
 [Kerosene v0.10.1-alpha](https://github.com/ACDevkit/Kerosene/releases/tag/v0.10.1-alpha).
 
 A story-mode menu for **GTA VI** (Xbox Series build **1.0.2.1**) running under **VIctory**, **foxhound**,
@@ -58,7 +59,7 @@ no admin rights, no internet. Or install by hand:
    - the folder `VexMenu` (`banner.png`, the `.txt` lists, `pricedown\`, `themes\` and `locales\`)
 4. Start the game. A notification says "VexMenu ... ready" and names the menu key: **F7** under VIctory,
    **F6** under darner (darner uses F7 itself), **F5** under larp, GIMZZY's build, larp-amd and Nerr (larp uses F7 for its own
-   first-person view, Nerr for Menyoo), **F4** under Vodka (it uses F5 to F10). Change keys in Menu Settings > Hotkeys. Themes: Menu Settings > Accent Color (see `themes\README.txt`).
+   first-person view, Nerr for Menyoo), **F4** under Vodka (it uses F5 to F10). Change keys in Menu Settings > Hotkeys. Themes: Menu Settings > Theme (see `themes\README.txt`).
 
 **larp (CNF)** has no mods folder of its own, so it has its own download, `VexMenu-<version>-larp.zip`, laid out
 like larp's folder. The same zip works on **GIMZZY's larp build**, on **larp-amd** (iceboerg00's AMD fork of larp) and on

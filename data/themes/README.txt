@@ -2,12 +2,12 @@ VEXMENU CUSTOM THEMES
 ======================
 
 Put a theme file (anything.ini) in this folder, open the menu, and pick it in
-Menu Settings > Accent Color, under the built-in themes. That's it.
+Menu Settings > Theme, under the built-in themes. That's it.
 - New files are found every time you open the menu (or use Menu Settings > Reload Themes).
 - While a theme is selected, saving its file applies the change within a second, so you
   can edit it with the game running.
 - Images are PNG files in this folder (or a subfolder: banner_image = mytheme\banner.png).
-- Copy midnight_gold.ini to start. Every key is optional.
+- Copy verde_brasil.ini or midnight_gold.ini to start. Every key is optional.
 
 GENERAL
   name = My Theme             name shown in the menu (default: the file name)
@@ -53,6 +53,7 @@ IMAGES  (PNG)
 
 ON / OFF  (1 or 0)
   snow, candy_cane            the Christmas effects (Menu Settings > Snow turns snow off everywhere)
+  compact = 1                 plain text header, flat selection and minimal frame
   row_stripes = 1             every-other-row shading
   banner_lines = 1            the accent lines across the bottom of the banner
   show_site = 1               VexMenu signature in the banner

@@ -11,6 +11,8 @@ std::wstring path() { return util::dataDir() + L"settings.ini"; }
 int g_waiting = -1;  // the hotkey waiting for a key press (Menu Settings > Hotkeys), or -1
 int g_languageChoice = 0;
 
+int defaultTheme() { return std::max(0, ui::themeByFile("verde_brasil.ini")); }
+
 struct NativeCheck { const char* feature; const char* name; uint64_t id; };
 // The natives each feature group stands on, checked with nativeExists in the running game.
 const NativeCheck kChecks[] = {
@@ -54,10 +56,13 @@ void load() {
     s.y = std::max(0.f, std::min(0.40f, ini.getf("menu_y", s.y)));
     s.width = std::max(0.20f, std::min(0.34f, ini.getf("menu_width", s.width)));
     ui::reloadThemes();
-    s.accent = std::max(0, std::min(ui::themeCount() - 1, ini.geti("accent", s.accent)));
-    if (int t = ui::themeByFile(ini.get("theme_file")); t >= 0) s.accent = t;  // custom themes are kept by file name
-    // The 2026 holiday edition starts in the Christmas theme once; a theme picked after that is kept.
-    if (!ini.geti("holiday_2026", 0)) s.accent = ui::kChristmasAccent;
+    const std::string themeFile = ini.get("theme_file");
+    const int savedTheme = ui::themeByFile(themeFile);
+    s.accent = savedTheme >= 0 ? savedTheme : defaultTheme();
+    if (themeFile.empty()) {
+        const int builtin = ini.geti("accent", -1);
+        if (builtin >= 0 && builtin < ui::kAccentCount) s.accent = builtin;
+    }
     s.showLogo = ini.geti("show_logo", s.showLogo) != 0;
     s.snow = ini.geti("snow", s.snow) != 0;
     s.showHints = ini.geti("show_hints", s.showHints) != 0;
@@ -97,7 +102,6 @@ void save() {
     ini.setf("menu_width", s.width);
     ini.seti("accent", s.accent);
     ini.set("theme_file", ui::themeFile(s.accent));
-    ini.seti("holiday_2026", 1);
     ini.seti("show_logo", s.showLogo);
     ini.seti("snow", s.snow);
     ini.seti("show_hints", s.showHints);
@@ -129,9 +133,7 @@ int buildMenu() {
         .real("Position X", &s.x, 0.0f, 0.75f, 0.005f, "%.3f", "Horizontal position (0 = left edge). Saved automatically.", persist)
         .real("Position Y", &s.y, 0.0f, 0.40f, 0.005f, "%.3f", "Vertical position (0 = top edge).", persist)
         .real("Menu Width", &s.width, 0.20f, 0.34f, 0.005f, "%.3f", "Width as a fraction of the screen.", persist)
-        .list("Accent Color", &s.accent, accents, "Neon accent for the selection bar, sliders and gradients. Christmas (Limited) adds a red and green banner, falling snow and a candy-cane title bar. "
-              "Custom themes: drop a .ini file in VexMenu\\themes and it's listed here (see themes\\README.txt). "
-              "A theme file you're editing is re-read as soon as you save it.", persist)
+        .list("Theme", &s.accent, accents, "Change the menu's appearance. Custom themes in VexMenu\\themes can change colours, sizes and images.", persist)
         .action("Reload Themes", "Re-scan VexMenu\\themes for theme files (also done every time the menu opens).", [] {
             int n = ui::reloadThemes();
             util::notify(n == 1 ? "%d custom theme found" : "%d custom themes found", n);
@@ -174,6 +176,7 @@ int buildMenu() {
         .action("Reset UI", "Default position, size and colours.", [] {
             ui::Settings keep = ui::settings;
             ui::settings = ui::Settings{};
+            ui::settings.accent = defaultTheme();
             ui::settings.experimental = keep.experimental;
             ui::settings.language = keep.language;
             for (int i = 0; i < int(ui::Hotkey::Count); ++i) ui::settings.keys[i] = keep.keys[i];  // Hotkeys has its own reset
@@ -297,7 +300,7 @@ int buildMenu() {
     };
 
     ui::get(about)
-        .info("VexMenu", "A story-mode menu for GTA VI under VIctory, built on the ViceHook SDK.", [] { return std::string("v" VEXMENU_VERSION_STRING); })
+        .info("VexMenu", "A Brazilian story-mode menu for GTA VI, built with the ViceHook SDK.", [] { return std::string("v" VEXMENU_VERSION_STRING); })
         .info("Target", "", [] { return std::string(VEXMENU_GAME_BUILD_STR); })
         .info("ViceHook", "Script hook, overlay and spawn calls: github.com/0x000NULL/vicehook (MIT).")
         .info("GTA VI NativeDB", "Native names and signatures: ScriptHook VI's NativeDB (CC BY 4.0), github.com/modpapi/scripthook-vi.")
