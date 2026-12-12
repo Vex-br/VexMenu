@@ -5,6 +5,27 @@ Entries up to 0.10.1-alpha are the upstream Kerosene history. The project was na
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.11.0 (2026-12-12)
+
+**O VexMenu incorpora as novidades da base 0.11.0 e conserva a edição brasileira.**
+
+Added
+
+- **Personagem e roupas.** Copiar visuais, proteção do celular, regeneração, colete, Superpulo, Heat, catálogo revisado e peças extras.
+- **Veículos.** Direção automática, aderência, salto, sirene, pintura e nitro.
+- **Controles.** Combinações de teclado e controle, vínculos por ação, opções lembradas e configuração da recarga de plugins.
+- **Temas e idiomas.** Verde Brasil, Verde Brasil Mosaico, Midnight Gold, Azulejo e Ipê, com PT-BR por padrão e sete outros idiomas.
+
+Changed
+
+- **Pacote para Vodka.** ViceHook 0.3.3 e carregador ao lado do executável. Instalação manual.
+- **Recursos experimentais.** Começam desligados na migração para 0.11.0. Podem ser habilitados em Configurações.
+- **Atualizações.** O pacote é offline e não inclui o atualizador do Kerosene.
+
+Known limits
+
+- Este pacote foi verificado fora do jogo. As funções novas e os controles ainda exigem validação no Vodka.
+
 ## 0.10.5-alpha (2026-12-11)
 
 **Brazilian themes, localized displays and time-and-weather presets.**

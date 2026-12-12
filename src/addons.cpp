@@ -53,13 +53,13 @@ struct AItem {
     int badge = VEXMENU_BADGE_NONE;
     bool removed = false;
     bool hidden = false;
-    VexMenu target = 0;
-    VexActionFn onAction = nullptr;
-    VexToggleFn onToggle = nullptr;
-    VexIntFn onInt = nullptr;
-    VexFloatFn onFloat = nullptr;
-    VexTextFn onText = nullptr;
-    VexStringFn onString = nullptr;
+    KeroMenu target = 0;
+    KeroActionFn onAction = nullptr;
+    KeroToggleFn onToggle = nullptr;
+    KeroIntFn onInt = nullptr;
+    KeroFloatFn onFloat = nullptr;
+    KeroTextFn onText = nullptr;
+    KeroStringFn onString = nullptr;
     std::string text, prompt;  // Text items: the value and what the prompt asks
     bool saved = false;        // item_set_saved: the value is kept in the addon's values.ini
     std::string saveKey;
@@ -78,13 +78,13 @@ struct AMenu {
     bool visible = true;
 };
 
-// A VexItem: page (7 bits), generation (8 bits), slot (17 bits).
-VexItem makeHandle(VexMenu menu, uint8_t gen, uint32_t slot) { return (menu << 25) | (uint32_t(gen) << 17) | slot; }
+// A KeroItem: page (7 bits), generation (8 bits), slot (17 bits).
+KeroItem makeHandle(KeroMenu menu, uint8_t gen, uint32_t slot) { return (menu << 25) | (uint32_t(gen) << 17) | slot; }
 
 struct Subscription {
     int32_t handle;
     uint32_t type;
-    VexEventFn fn;
+    KeroEventFn fn;
     void* user;
 };
 
@@ -95,8 +95,8 @@ struct Addon {
     VexMenuApiV1 api{};
     State state = State::Active;
     bool on = true;  // the user's switch for this addon
-    std::deque<AMenu> menus;  // VexMenu is the index + 1
-    VexTickFn tick = nullptr;
+    std::deque<AMenu> menus;  // KeroMenu is the index + 1
+    KeroTickFn tick = nullptr;
     void* tickUser = nullptr;
     int pendingJobs = 0;
     std::vector<int> dirty;   // menus to rebuild at the end of the frame
@@ -115,7 +115,7 @@ struct Addon {
     util::Ini values;                     // saved values (values.ini in the addon's data folder)
     bool valuesLoaded = false, valuesDirty = false;
     double valuesAt = -1e9;               // last write
-    std::vector<VexItem> restore;        // items whose saved value is to be handed to the addon on the next tick
+    std::vector<KeroItem> restore;        // items whose saved value is to be handed to the addon on the next tick
 };
 
 // An event waiting to be delivered on the UI fiber (spawns and model changes happen on the worker fiber).
@@ -221,12 +221,12 @@ bool validId(const char* id) {
 void limitReached(Addon& a, const char* what) {
     if (contains(a.limitsSaid, what)) return;
     a.limitsSaid.push_back(what);
-    util::log("addon %s: the limit for %s is reached (Addons > Addon Settings > Limits)", a.info.id, what);
+    util::log("addon %s: the limit for %s is reached (Settings > Advanced > Addon Settings > Limits)", a.info.id, what);
 }
 
-AMenu* menuOf(Addon& a, VexMenu m) { return m >= 1 && m <= a.menus.size() ? &a.menus[m - 1] : nullptr; }
+AMenu* menuOf(Addon& a, KeroMenu m) { return m >= 1 && m <= a.menus.size() ? &a.menus[m - 1] : nullptr; }
 
-AItem* itemOf(Addon& a, VexItem h, int* menuIndex = nullptr) {
+AItem* itemOf(Addon& a, KeroItem h, int* menuIndex = nullptr) {
     const uint32_t mi = (h >> 25), gen = (h >> 17) & 0xFF, ii = (h & 0x1FFFF);
     if (!mi || !ii || mi > a.menus.size() || gen != a.menus[mi - 1].gen || ii > a.menus[mi - 1].items.size()) return nullptr;
     AItem& it = *a.menus[mi - 1].items[ii - 1];
@@ -336,7 +336,7 @@ void fault(Addon& a, const char* what, unsigned code) {
     if (!contains(g_cfg.off, a.info.id)) g_cfg.off.push_back(a.info.id);
     retire(a, State::Faulted);
     settingsm::save();
-    util::notify("Addon %s switched off after %d faults (Addons > Addon Settings)", a.info.name, int(a.faults.size()));
+    util::notify("Addon %s switched off after %d faults (Settings > Advanced > Addon Settings)", a.info.name, int(a.faults.size()));
 }
 
 void slow(Addon& a, const char* what, double seconds) {
@@ -350,7 +350,7 @@ void slow(Addon& a, const char* what, double seconds) {
 void rebuild(Addon* a, int mi, ui::Menu& m) {
     if (a->state != State::Active) {
         m.info(a->state == State::Disabled ? "This addon is switched off" : a->state == State::Faulted ? "This addon was switched off after repeated faults" : a->state == State::Rejected ? "This addon failed to start" : "This addon is no longer loaded",
-               "Switch it on in Addons > Addon Settings.");
+               "Switch it on in Settings > Advanced > Addon Settings.");
         return;
     }
     // An item's function runs only while the addon does: a row may still be on screen for the rest of the frame in
@@ -400,7 +400,7 @@ void rebuild(Addon* a, int mi, ui::Menu& m) {
         }
         case Kind::Text: {
             // By slot number (a deque's elements aren't contiguous, so no pointer arithmetic on them).
-            const VexItem h = makeHandle(VexMenu(mi + 1), a->menus[mi].gen, uint32_t(slot) + 1);
+            const KeroItem h = makeHandle(KeroMenu(mi + 1), a->menus[mi].gen, uint32_t(slot) + 1);
             m.action(it.label, it.desc, [a, h, live] {
                 AItem* q = live() ? itemOf(*a, h) : nullptr;
                 if (!q) return;
@@ -433,7 +433,7 @@ void rebuild(Addon* a, int mi, ui::Menu& m) {
     }
 }
 
-VexItem addItem(void* ctx, VexMenu menu, Kind kind, const char* label, const char* desc, AItem** out) {
+KeroItem addItem(void* ctx, KeroMenu menu, Kind kind, const char* label, const char* desc, AItem** out) {
     Addon* a = byContext(ctx);
     AMenu* m = a ? menuOf(*a, menu) : nullptr;
     if (!m || !label || m->items.size() >= kMaxSlots) return 0;  // label may be empty (a separator)
@@ -453,7 +453,7 @@ VexItem addItem(void* ctx, VexMenu menu, Kind kind, const char* label, const cha
 }
 
 // ---- the API table ---------------------------------------------------------------------------------------
-int32_t VEXMENU_CALL api_register_tick(void* ctx, VexTickFn fn, void* user) {
+int32_t VEXMENU_CALL api_register_tick(void* ctx, KeroTickFn fn, void* user) {
     Addon* a = byContext(ctx);
     if (!a) return VEXMENU_NOT_ACTIVE;
     a->tick = fn;
@@ -469,7 +469,7 @@ int32_t VEXMENU_CALL api_unregister_addon(void* ctx) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_post_job(void* ctx, const char* label, VexJobFn fn, void* user) {
+int32_t VEXMENU_CALL api_post_job(void* ctx, const char* label, KeroJobFn fn, void* user) {
     Addon* a = byContext(ctx);
     if (!a) return VEXMENU_NOT_ACTIVE;
     if (!fn) return VEXMENU_BAD_ARG;
@@ -485,7 +485,7 @@ int32_t VEXMENU_CALL api_post_job(void* ctx, const char* label, VexJobFn fn, voi
     return queued ? VEXMENU_OK : VEXMENU_QUEUE_FULL;
 }
 
-VexMenu VEXMENU_CALL api_menu_create(void* ctx, const char* title) {
+KeroMenu VEXMENU_CALL api_menu_create(void* ctx, const char* title) {
     Addon* a = byContext(ctx);
     if (!a || !title) return 0;
     if (a->menus.size() >= size_t(g_cfg.maxPages)) {
@@ -497,10 +497,11 @@ VexMenu VEXMENU_CALL api_menu_create(void* ctx, const char* title) {
     a->menus.back().title = clip(title, VEXMENU_MAX_LABEL);
     a->menus.back().ui = ui::create(a->menus.back().title.c_str());
     ui::get(a->menus.back().ui).rebuild = [a, mi](ui::Menu& m) { rebuild(a, mi, m); };
-    return VexMenu(mi + 1);
+    ui::get(a->menus.back().ui).remember = false;  // an addon keeps its own values (Save Addon Values)
+    return KeroMenu(mi + 1);
 }
 
-int32_t VEXMENU_CALL api_menu_set_visible(void* ctx, VexMenu menu, int32_t visible) {
+int32_t VEXMENU_CALL api_menu_set_visible(void* ctx, KeroMenu menu, int32_t visible) {
     Addon* a = byContext(ctx);
     AMenu* m = a ? menuOf(*a, menu) : nullptr;
     if (!m) return VEXMENU_BAD_HANDLE;
@@ -509,26 +510,26 @@ int32_t VEXMENU_CALL api_menu_set_visible(void* ctx, VexMenu menu, int32_t visib
     return VEXMENU_OK;
 }
 
-VexItem VEXMENU_CALL api_add_action(void* ctx, VexMenu menu, const char* label, const char* desc, VexActionFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_action(void* ctx, KeroMenu menu, const char* label, const char* desc, KeroActionFn fn, void* user) {
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Action, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Action, label, desc, &it);
     if (h) { it->onAction = fn; it->user = user; }
     return h;
 }
 
-VexItem VEXMENU_CALL api_add_toggle(void* ctx, VexMenu menu, const char* label, const char* desc, int32_t initial,
-                                      VexToggleFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_toggle(void* ctx, KeroMenu menu, const char* label, const char* desc, int32_t initial,
+                                      KeroToggleFn fn, void* user) {
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Toggle, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Toggle, label, desc, &it);
     if (h) { it->b = initial != 0; it->onToggle = fn; it->user = user; }
     return h;
 }
 
-VexItem VEXMENU_CALL api_add_int(void* ctx, VexMenu menu, const char* label, const char* desc, int32_t initial, int32_t mn,
-                                   int32_t mx, int32_t step, const char* fmt, VexIntFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_int(void* ctx, KeroMenu menu, const char* label, const char* desc, int32_t initial, int32_t mn,
+                                   int32_t mx, int32_t step, const char* fmt, KeroIntFn fn, void* user) {
     if (mn > mx) return 0;
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Int, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Int, label, desc, &it);
     if (!h) return 0;
     it->imin = mn; it->imax = mx; it->istep = step > 0 ? step : 1;
     it->i = std::min(std::max(initial, mn), mx);
@@ -537,11 +538,11 @@ VexItem VEXMENU_CALL api_add_int(void* ctx, VexMenu menu, const char* label, con
     return h;
 }
 
-VexItem VEXMENU_CALL api_add_float(void* ctx, VexMenu menu, const char* label, const char* desc, float initial, float mn,
-                                     float mx, float step, const char* fmt, VexFloatFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_float(void* ctx, KeroMenu menu, const char* label, const char* desc, float initial, float mn,
+                                     float mx, float step, const char* fmt, KeroFloatFn fn, void* user) {
     if (!(mn <= mx)) return 0;
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Float, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Float, label, desc, &it);
     if (!h) return 0;
     it->fmin = mn; it->fmax = mx; it->fstep = step > 0 ? step : 0.1f;
     it->f = std::min(std::max(initial, mn), mx);
@@ -550,11 +551,11 @@ VexItem VEXMENU_CALL api_add_float(void* ctx, VexMenu menu, const char* label, c
     return h;
 }
 
-VexItem VEXMENU_CALL api_add_list(void* ctx, VexMenu menu, const char* label, const char* desc, const char* const* options,
-                                    uint32_t count, int32_t initial, VexIntFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_list(void* ctx, KeroMenu menu, const char* label, const char* desc, const char* const* options,
+                                    uint32_t count, int32_t initial, KeroIntFn fn, void* user) {
     if (!options || !count || count > uint32_t(VEXMENU_MAX_OPTIONS)) return 0;
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::List, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::List, label, desc, &it);
     if (!h) return 0;
     for (uint32_t k = 0; k < count; ++k) it->opts.push_back(clip(options[k], VEXMENU_MAX_OPTION));
     it->i = std::min(std::max(initial, 0), int(count) - 1);
@@ -562,19 +563,19 @@ VexItem VEXMENU_CALL api_add_list(void* ctx, VexMenu menu, const char* label, co
     return h;
 }
 
-VexItem VEXMENU_CALL api_add_link(void* ctx, VexMenu menu, const char* label, const char* desc, VexMenu target) {
+KeroItem VEXMENU_CALL api_add_link(void* ctx, KeroMenu menu, const char* label, const char* desc, KeroMenu target) {
     Addon* a = byContext(ctx);
     if (!a || !menuOf(*a, target)) return 0;
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Link, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Link, label, desc, &it);
     if (h) it->target = target;
     return h;
 }
 
-VexItem VEXMENU_CALL api_add_text_input(void* ctx, VexMenu menu, const char* label, const char* desc, const char* prompt,
-                                          const char* initial, VexStringFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_text_input(void* ctx, KeroMenu menu, const char* label, const char* desc, const char* prompt,
+                                          const char* initial, KeroStringFn fn, void* user) {
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Text, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Text, label, desc, &it);
     if (!h) return 0;
     it->prompt = clip(prompt, VEXMENU_MAX_LABEL);
     it->text = clip(initial, VEXMENU_MAX_TEXT);
@@ -582,7 +583,7 @@ VexItem VEXMENU_CALL api_add_text_input(void* ctx, VexMenu menu, const char* lab
     return h;
 }
 
-int32_t VEXMENU_CALL api_item_set_text(void* ctx, VexItem h, const char* text) {
+int32_t VEXMENU_CALL api_item_set_text(void* ctx, KeroItem h, const char* text) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a && text ? itemOf(*a, h, &mi) : nullptr;
@@ -595,7 +596,7 @@ int32_t VEXMENU_CALL api_item_set_text(void* ctx, VexItem h, const char* text) {
 
 // Keep this item's value between sessions (see the header). The saved value, if any, replaces the one it was created with
 // and is handed to the addon's callback on the next tick.
-int32_t VEXMENU_CALL api_item_set_saved(void* ctx, VexItem h, int32_t saved) {
+int32_t VEXMENU_CALL api_item_set_saved(void* ctx, KeroItem h, int32_t saved) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a ? itemOf(*a, h, &mi) : nullptr;
@@ -626,19 +627,19 @@ int32_t VEXMENU_CALL api_item_set_saved(void* ctx, VexItem h, int32_t saved) {
     return VEXMENU_OK;
 }
 
-VexItem VEXMENU_CALL api_add_header(void* ctx, VexMenu menu, const char* label) {
+KeroItem VEXMENU_CALL api_add_header(void* ctx, KeroMenu menu, const char* label) {
     AItem* it;
     return addItem(ctx, menu, Kind::Header, label ? label : "", "", &it);
 }
 
-VexItem VEXMENU_CALL api_add_info(void* ctx, VexMenu menu, const char* label, const char* desc, VexTextFn fn, void* user) {
+KeroItem VEXMENU_CALL api_add_info(void* ctx, KeroMenu menu, const char* label, const char* desc, KeroTextFn fn, void* user) {
     AItem* it;
-    const VexItem h = addItem(ctx, menu, Kind::Info, label, desc, &it);
+    const KeroItem h = addItem(ctx, menu, Kind::Info, label, desc, &it);
     if (h) { it->onText = fn; it->user = user; }
     return h;
 }
 
-int32_t VEXMENU_CALL api_item_set_label(void* ctx, VexItem h, const char* label) {
+int32_t VEXMENU_CALL api_item_set_label(void* ctx, KeroItem h, const char* label) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a && label ? itemOf(*a, h, &mi) : nullptr;
@@ -648,7 +649,7 @@ int32_t VEXMENU_CALL api_item_set_label(void* ctx, VexItem h, const char* label)
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_badge(void* ctx, VexItem h, int32_t badge) {
+int32_t VEXMENU_CALL api_item_set_badge(void* ctx, KeroItem h, int32_t badge) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a ? itemOf(*a, h, &mi) : nullptr;
@@ -658,7 +659,7 @@ int32_t VEXMENU_CALL api_item_set_badge(void* ctx, VexItem h, int32_t badge) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_toggle(void* ctx, VexItem h, int32_t v) {
+int32_t VEXMENU_CALL api_item_set_toggle(void* ctx, KeroItem h, int32_t v) {
     Addon* a = byContext(ctx);
     AItem* it = a ? itemOf(*a, h) : nullptr;
     if (!it || it->kind != Kind::Toggle) return VEXMENU_BAD_HANDLE;
@@ -667,7 +668,7 @@ int32_t VEXMENU_CALL api_item_set_toggle(void* ctx, VexItem h, int32_t v) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_int(void* ctx, VexItem h, int32_t v) {
+int32_t VEXMENU_CALL api_item_set_int(void* ctx, KeroItem h, int32_t v) {
     Addon* a = byContext(ctx);
     AItem* it = a ? itemOf(*a, h) : nullptr;
     if (!it || it->kind != Kind::Int) return VEXMENU_BAD_HANDLE;
@@ -676,7 +677,7 @@ int32_t VEXMENU_CALL api_item_set_int(void* ctx, VexItem h, int32_t v) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_float(void* ctx, VexItem h, float v) {
+int32_t VEXMENU_CALL api_item_set_float(void* ctx, KeroItem h, float v) {
     Addon* a = byContext(ctx);
     AItem* it = a ? itemOf(*a, h) : nullptr;
     if (!it || it->kind != Kind::Float) return VEXMENU_BAD_HANDLE;
@@ -685,7 +686,7 @@ int32_t VEXMENU_CALL api_item_set_float(void* ctx, VexItem h, float v) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_list(void* ctx, VexItem h, int32_t index) {
+int32_t VEXMENU_CALL api_item_set_list(void* ctx, KeroItem h, int32_t index) {
     Addon* a = byContext(ctx);
     AItem* it = a ? itemOf(*a, h) : nullptr;
     if (!it || it->kind != Kind::List) return VEXMENU_BAD_HANDLE;
@@ -694,7 +695,7 @@ int32_t VEXMENU_CALL api_item_set_list(void* ctx, VexItem h, int32_t index) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_remove(void* ctx, VexItem h) {
+int32_t VEXMENU_CALL api_item_remove(void* ctx, KeroItem h) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a ? itemOf(*a, h, &mi) : nullptr;
@@ -705,7 +706,7 @@ int32_t VEXMENU_CALL api_item_remove(void* ctx, VexItem h) {
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_visible(void* ctx, VexItem h, int32_t visible) {
+int32_t VEXMENU_CALL api_item_set_visible(void* ctx, KeroItem h, int32_t visible) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a ? itemOf(*a, h, &mi) : nullptr;
@@ -715,7 +716,7 @@ int32_t VEXMENU_CALL api_item_set_visible(void* ctx, VexItem h, int32_t visible)
     return VEXMENU_OK;
 }
 
-int32_t VEXMENU_CALL api_item_set_description(void* ctx, VexItem h, const char* text) {
+int32_t VEXMENU_CALL api_item_set_description(void* ctx, KeroItem h, const char* text) {
     Addon* a = byContext(ctx);
     int mi;
     AItem* it = a && text ? itemOf(*a, h, &mi) : nullptr;
@@ -726,7 +727,7 @@ int32_t VEXMENU_CALL api_item_set_description(void* ctx, VexItem h, const char* 
 }
 
 // Removes every item of a page at once (the handles of the old items stop working). The items are freed at the end of the frame.
-int32_t VEXMENU_CALL api_menu_clear(void* ctx, VexMenu menu) {
+int32_t VEXMENU_CALL api_menu_clear(void* ctx, KeroMenu menu) {
     Addon* a = byContext(ctx);
     AMenu* m = a ? menuOf(*a, menu) : nullptr;
     if (!m) return VEXMENU_BAD_HANDLE;
@@ -827,7 +828,7 @@ void VEXMENU_CALL api_log(void* ctx, int32_t level, const char* text) {
     util::log("addon %s%s: %s", a->info.id, tag[std::min(std::max(level, 0), 2)], clip(text, 400).c_str());
 }
 
-int32_t VEXMENU_CALL api_subscribe(void* ctx, uint32_t type, VexEventFn fn, void* user) {
+int32_t VEXMENU_CALL api_subscribe(void* ctx, uint32_t type, KeroEventFn fn, void* user) {
     Addon* a = byContext(ctx);
     if (!a || !fn || type < VEXMENU_EVENT_MENU_OPENED || type > VEXMENU_EVENT_CLEAN_MODE_CHANGED) return 0;
     if (a->subs.size() >= size_t(g_cfg.maxSubs)) {
@@ -987,16 +988,19 @@ void setMaster() {
 // ---- the pages -----------------------------------------------------------------------------------------------
 int g_settingsId = -1, g_limitsId = -1;
 
+// 0.11.0: the Addons page lists the addons' own pages; their settings are in Settings > Advanced > Addon Settings, and
+// the main menu shows Addons only while there's an addon (known()), so it fits on one screen for everyone else.
 void rebuildPage(ui::Menu& m) {
-    m.link("Addon Settings", g_settingsId, "Switch addons on and off, rescan for new ones, limits.");
     const std::vector<Addon*> list = listed();
     if (list.empty()) {
-        m.info("No addons loaded", "An addon is a plugin in the mods folder that uses VexMenu's addon API. It is found within a couple of minutes of the game starting.");
+        m.info("No addons loaded", "An addon is a plugin in the mods folder that uses VexMenu's addon API. It is found within a "
+               "couple of minutes of the game starting. Settings > Advanced > Addon Settings rescans for it.");
         return;
     }
     for (Addon* a : list) {
         if (a->state != State::Active || a->menus.empty() || !a->menus[0].visible) {
-            m.info(a->info.name, a->state == State::Active ? "This addon has no pages to show." : "This addon is not running.")
+            m.info(a->info.name, a->state == State::Active ? "This addon has no pages to show."
+                                                           : "This addon is not running: Settings > Advanced > Addon Settings switches it on and says why.")
                 .val([a] { return a->state == State::Active ? std::string(a->info.version) : i18n::tr(a->state == State::Disabled ? "off" : a->state == State::Faulted ? "faulted" : a->state == State::Rejected ? "failed" : "gone"); });
             continue;
         }
@@ -1037,10 +1041,16 @@ void rebuildSettings(ui::Menu& m) {
 }
 }  // namespace
 
+int settingsMenu() { return g_settingsId; }
+int known() { return int(listed().size()); }
+
 int buildMenu() {
     g_pageId = ui::create("Addons", "addons");
     g_settingsId = ui::create("Addon Settings", "addon_settings");
     g_limitsId = ui::create("Addon Limits", "addon_limits");
+    ui::get(g_pageId).remember = false;      // each addon's switch is saved by the addon code (settings.ini)
+    ui::get(g_settingsId).remember = false;  // saved in settings.ini by the addon code itself
+    ui::get(g_limitsId).remember = false;
     ui::get(g_pageId).rebuild = rebuildPage;
     ui::get(g_settingsId).rebuild = rebuildSettings;
     ui::get(g_limitsId).rebuild = rebuildLimits;
@@ -1148,7 +1158,7 @@ static void emit(uint32_t type, const void* data, size_t size) {
 }
 
 void entitySpawned(int kind, uint64_t model, const Entity& e) {
-    VexEntitySpawnedV1 d{};
+    KeroEntitySpawnedV1 d{};
     d.kind = uint32_t(kind);
     d.model = model;
     d.entity[0] = e.a;
@@ -1202,12 +1212,12 @@ std::vector<std::pair<std::string, std::string>> themeSources() {
 void event(uint32_t type) { emit(type, nullptr, 0); }
 
 void teleported(Vector3 at, bool water) {
-    VexTeleportedV1 d{at.x, at.y, at.z, water ? 1u : 0u};
+    KeroTeleportedV1 d{at.x, at.y, at.z, water ? 1u : 0u};
     emit(VEXMENU_EVENT_TELEPORTED, &d, sizeof d);
 }
 
 void playerModelChanged(uint64_t from, uint64_t to) {
-    VexModelChangedV1 d{from, to};
+    KeroModelChangedV1 d{from, to};
     emit(VEXMENU_EVENT_PLAYER_MODEL_CHANGED, &d, sizeof d);
 }
 
@@ -1219,7 +1229,7 @@ void deliver() {
     events.swap(g_pending);
     const std::vector<Addon*> order = listed();  // once per frame, not once per event
     for (const Pending& p : events) {
-        VexEventV1 ev{sizeof(VexEventV1), p.type, p.time, p.data.empty() ? nullptr : p.data.data(), uint32_t(p.data.size())};
+        KeroEventV1 ev{sizeof(KeroEventV1), p.type, p.time, p.data.empty() ? nullptr : p.data.data(), uint32_t(p.data.size())};
         for (Addon* a : order) {
             if (a->state != State::Active) continue;
             const std::vector<Subscription> subs = a->subs;  // an addon may unsubscribe from inside its callback
@@ -1261,16 +1271,16 @@ void tick(double now, float dt) {
     }
     if (ui::settings.cleanMode != g_cleanWas) {
         g_cleanWas = ui::settings.cleanMode;
-        VexCleanModeV1 d{g_cleanWas ? 1u : 0u};
+        KeroCleanModeV1 d{g_cleanWas ? 1u : 0u};
         emit(VEXMENU_EVENT_CLEAN_MODE_CHANGED, &d, sizeof d);
     }
     deliver();
     for (size_t i = 0; i < g_addons.size(); ++i) {
         Addon& a = *g_addons[i];
         if (a.state == State::Active && !a.restore.empty()) {  // saved values go back to the addon, outside its init
-            std::vector<VexItem> todo;
+            std::vector<KeroItem> todo;
             todo.swap(a.restore);
-            for (VexItem h : todo) {
+            for (KeroItem h : todo) {
                 AItem* it = itemOf(a, h);
                 if (!it) continue;
                 guarded(&a, "restore", [&] {
@@ -1323,18 +1333,16 @@ void shutdown() {
 #ifdef _WIN32
 void found(HMODULE m, const std::wstring& path) {
     auto init = reinterpret_cast<VexMenuAddonInitFn>(GetProcAddress(m, "vexmenu_addon_init"));
-    const bool legacy = !init;
-    if (legacy) init = reinterpret_cast<VexMenuAddonInitFn>(GetProcAddress(m, "kerosene_addon_init"));
     if (!init) return;
     const size_t s = path.find_last_of(L"\\/");
     Module mod;
     mod.file = util::toUtf8(s == std::wstring::npos ? path : path.substr(s + 1));
-    mod.info = reinterpret_cast<VexMenuAddonInfoFn>(GetProcAddress(m, legacy ? "kerosene_addon_info" : "vexmenu_addon_info"));
+    mod.info = reinterpret_cast<VexMenuAddonInfoFn>(GetProcAddress(m, "vexmenu_addon_info"));
     mod.init = init;
-    mod.shutdown = reinterpret_cast<VexMenuAddonShutdownFn>(GetProcAddress(m, legacy ? "kerosene_addon_shutdown" : "vexmenu_addon_shutdown"));
+    mod.shutdown = reinterpret_cast<VexMenuAddonShutdownFn>(GetProcAddress(m, "vexmenu_addon_shutdown"));
     mod.base = reinterpret_cast<uint64_t>(m);
     if (!mod.info) {
-        util::log("addon %s: has an init export without its matching info export, so it is ignored", mod.file.c_str());
+        util::log("addon %s: exports vexmenu_addon_init but not vexmenu_addon_info, so it is ignored", mod.file.c_str());
         return;
     }
     load(mod);

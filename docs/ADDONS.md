@@ -1,7 +1,7 @@
 # VexMenu addons
 
 An **addon** adds its own pages and options to VexMenu's menu. It's a separate `.asi` file, made by you or someone
-else, that sits next to `VexMenu.asi`; its pages show under **Addons** on the main menu, beside VexMenu's own. Addons
+else, that sits next to `VexMenu.asi`; its pages show under **Addons** on the main menu (above Settings, once an addon is loaded), beside VexMenu's own. Addons
 work in VexMenu 0.10.0 and later (addon API 1.1). The addon API, its examples and its test are by
 [NaVAWU](https://github.com/NaVAWU) ([pull request #30](https://github.com/ACDevkit/Kerosene/pull/30)).
 
@@ -22,7 +22,9 @@ This page has three parts: [using addons](#using-addons) (installing one, switch
    - larp (CNF), GIMZZY's build and larp-amd: the `mods` folder in larp's own folder
    - Nerr: `Nerr-Windows-x64\runtime\mods` (not Nerr's `runtime\mods\Menyoo` folder)
    - Vodka: the `mods` folder beside `vodka.exe`
-2. Start the game, or press **Insert** in game: ViceHook reloads every plugin, the new one included. (ViceHook only
+   - MiniXS: `%LOCALAPPDATA%\larp\mods`
+2. Start the game, or press **Insert** in game (ViceHook's reload key, unless you moved it in VexMenu's Settings > Hotkeys >
+   Reload Plugins): ViceHook reloads every plugin, the new one included. (ViceHook only
    loads plugins at those two moments, so a file copied in while the game runs waits until then.)
 3. Open the menu and go to **Addons**. Each addon is listed by name: select it to open its pages. A corner message
    (*Addon loaded: ...*) also says when one starts.
@@ -32,7 +34,7 @@ to forget its settings. Updating VexMenu (with `install.bat` or by hand) leaves 
 
 ### Addon Settings
 
-**Addons > Addon Settings** has everything about addons. Your choices are saved in `VexMenu\settings.ini`.
+**Settings > Advanced > Addon Settings** has everything about addons. Your choices are saved in `VexMenu\settings.ini`.
 
 | Row | What it does |
 |---|---|
@@ -45,7 +47,7 @@ to forget its settings. Updating VexMenu (with `install.bat` or by hand) leaves 
 | one row per addon | Switches it on or off. **Status** below it says *Active*, *Off*, *Faulted* (switched off after crashing), *Failed* (it refused to start) or *Gone* (its file was unloaded); **Last error** says what went wrong |
 
 An addon you switch off stays off, even after a restart, until you switch it on again. Switching it on starts it
-fresh. *Menu Settings > Turn Everything Off* tells addons to switch their effects off too.
+fresh. *Settings > Turn Everything Off* tells addons to switch their effects off too.
 
 ### If an addon doesn't show up
 
@@ -113,7 +115,7 @@ VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_info(VexMenuAddonInfoV1* out) 
 VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_init(const VexMenuApiV1* api) {
     if (api->abi_major != VEXMENU_ADDON_ABI_MAJOR) return VEXMENU_UNSUPPORTED_ABI;
     g_api = api;
-    const VexMenu page = api->menu_create(api->context, "Hello");
+    const KeroMenu page = api->menu_create(api->context, "Hello");
     api->add_action(api->context, page, "Press Me", "Shows a message.", onPress, nullptr);
     return VEXMENU_OK;
 }
@@ -158,20 +160,20 @@ static void showTime(void*, char* out, uint32_t cap) { snprintf(out, cap, "%.0f 
 static void onTick(void*, double dt) { g_seconds += dt; }        // every frame: quick work only, never WAIT
 static void spawnThings(void*) { /* natives and WAIT are fine here */ }
 static void onSpawnPress(void*) { g_api->post_job(g_api->context, "Spawning things", spawnThings, nullptr); }
-static void onEffectsOff(void*, const VexEventV1*) { g_glow = false; }
+static void onEffectsOff(void*, const KeroEventV1*) { g_glow = false; }
 ```
 
 and the rows go in `vexmenu_addon_init`:
 
 ```cpp
 void* c = api->context;
-const VexMenu page = api->menu_create(c, "My Addon");
+const KeroMenu page = api->menu_create(c, "My Addon");
 
 // A switch (starts off).
 api->add_toggle(c, page, "Glow", "Makes things glow.", 0, onGlow, nullptr);
 
 // A number from 1 to 10 in steps of 1, shown as "3 x", kept between sessions.
-const VexItem power = api->add_int(c, page, "Power", "How strong.", 3, 1, 10, 1, "%d x", onPower, nullptr);
+const KeroItem power = api->add_int(c, page, "Power", "How strong.", 3, 1, 10, 1, "%d x", onPower, nullptr);
 api->item_set_saved(c, power, 1);
 
 // A list of choices.
@@ -183,7 +185,7 @@ api->add_action(c, page, "Spawn Things", "Spawns things.", onSpawnPress, nullptr
 
 // A second page, linked from the first, with a heading and a row of live text (keep that function fast: it runs
 // every frame while the row is on screen).
-const VexMenu more = api->menu_create(c, "More");
+const KeroMenu more = api->menu_create(c, "More");
 api->add_link(c, page, "More", "Everything else.", more);
 api->add_header(c, more, "Status");
 api->add_info(c, more, "Running For", "How long the addon has run.", showTime, nullptr);
@@ -191,7 +193,7 @@ api->add_info(c, more, "Running For", "How long the addon has run.", showTime, n
 // A function that runs every frame.
 api->register_tick(c, onTick, nullptr);
 
-// Be told when the player uses Menu Settings > Turn Everything Off.
+// Be told when the player uses Settings > Turn Everything Off.
 api->subscribe(c, VEXMENU_EVENT_EFFECTS_OFF, onEffectsOff, nullptr);
 
 // Add a car to VexMenu's Vehicle Spawner: it shows under "<your addon's name>: My Cars".
@@ -254,7 +256,7 @@ vexmenu_addon_shutdown         when it's switched off or VexMenu is unloaded; sw
   rows shown on a page (128), pages (32), event subscriptions (32), events waiting for delivery (64), one notification
   per 400 ms and 40 log lines per 10 s, and 2,000 list entries of each kind. A call over a limit fails (it returns 0,
   or `VEXMENU_QUEUE_FULL` for jobs) and a line is logged once.
-- **Handles.** A page (`VexMenu`) or row (`VexItem`) handle is a number that is only valid for your addon, until it
+- **Handles.** A page (`KeroMenu`) or row (`KeroItem`) handle is a number that is only valid for your addon, until it
   stops; build everything again in `vexmenu_addon_init`. A removed row's handle is never reused.
 - **Going away.** Switching an addon off calls its `vexmenu_addon_shutdown` and hides its pages; switching it on
   calls `vexmenu_addon_init` again (`api->init_reason` is `VEXMENU_INIT_REENABLED`). If its file is unloaded,
@@ -310,7 +312,7 @@ this off with *Addon Settings > Save Addon Values*; then every row starts from y
 ### Vehicles, peds, scenarios, locations and themes
 
 An addon can add models to the spawner and the model changer, scenarios to the NPC Inspector, places to Locations and
-themes to *Menu Settings > Theme*, in two ways: files in its data folder (`mods\VexMenu\addons\<id>\`), or
+themes to *Settings > Appearance > Accent Color*, in two ways: files in its data folder (`mods\VexMenu\addons\<id>\`), or
 `add_data` and `add_location` calls. The files use the same formats as VexMenu's own:
 
 - `vehicles.txt` and `peds.txt`: `category|model name` or `category|model name|0xKEY`
@@ -318,7 +320,7 @@ themes to *Menu Settings > Theme*, in two ways: files in its data folder (`mods\
 - `locations.txt`: `id|x|y|z|region|district|category|flags|name|area` (the format of VexMenu's own `locations.txt`).
   Ids are prefixed with your addon id, so they can't clash; `add_location` does the same from code.
 - `themes\*.ini`: theme files as described in `themes\README.txt`, with their images next to them. They appear in
-  *Menu Settings > Theme* as *`<addon name>: <theme name>`*; up to 50 per addon.
+  *Settings > Appearance > Accent Color* as *`<addon name>: <theme name>`*; up to 50 per addon.
 
 Models and places appear under the category *`<addon name>: <category>`* (*Other* when there is none), so they never
 mix with VexMenu's own or replace them. VexMenu checks every added model like its own and hides the ones the game
@@ -333,12 +335,12 @@ returns a handle (0 on failure), `unsubscribe(ctx, handle)` drops it.
 | Event | Data |
 |---|---|
 | `VEXMENU_EVENT_MENU_OPENED`, `_MENU_CLOSED` | none |
-| `VEXMENU_EVENT_ENTITY_SPAWNED` | `VexEntitySpawnedV1`: kind (ped or vehicle), model key, entity reference. Only for peds and vehicles VexMenu creates (not the ped made for the player's own body on a model change: that is `PLAYER_MODEL_CHANGED`) |
-| `VEXMENU_EVENT_PLAYER_MODEL_CHANGED` | `VexModelChangedV1`: old and new model key (the model changer, and going back) |
+| `VEXMENU_EVENT_ENTITY_SPAWNED` | `KeroEntitySpawnedV1`: kind (ped or vehicle), model key, entity reference. Only for peds and vehicles VexMenu creates (not the ped made for the player's own body on a model change: that is `PLAYER_MODEL_CHANGED`) |
+| `VEXMENU_EVENT_PLAYER_MODEL_CHANGED` | `KeroModelChangedV1`: old and new model key (the model changer, and going back) |
 | `VEXMENU_EVENT_EFFECTS_OFF` | none: *Turn Everything Off* was used; switch off what your addon applies |
 | `VEXMENU_EVENT_DATA_RELOADED` | none: *Reload Data Files* finished |
-| `VEXMENU_EVENT_TELEPORTED` | `VexTeleportedV1`: where the player was put (x, y, z) and whether it is water |
-| `VEXMENU_EVENT_CLEAN_MODE_CHANGED` | `VexCleanModeV1`: clean recording mode switched on or off |
+| `VEXMENU_EVENT_TELEPORTED` | `KeroTeleportedV1`: where the player was put (x, y, z) and whether it is water |
+| `VEXMENU_EVENT_CLEAN_MODE_CHANGED` | `KeroCleanModeV1`: clean recording mode switched on or off |
 
 Events are only news: an addon can't cancel or change what happened. They arrive on the menu fiber after the action
 that caused them, in the order of the Addons page. The data is valid during the call only, so copy what you need; an

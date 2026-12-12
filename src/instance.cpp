@@ -27,7 +27,7 @@
 // Marks this build as one that takes part in the election, so the owner never stops a copy that already waits.
 // Kept in the image as a string (looked for by other copies, see foreignCopy).
 // The marker and mapping name are shared with upstream to prevent both plugins running at once.
-extern "C" const char kVexMenuInstanceMarker[] = "Kerosene-SingleInstance/1";
+extern "C" const char kVexMenuInstanceMarker[] = "VexMenu-SingleInstance/1";
 
 extern HMODULE g_module;  // main.cpp
 
@@ -68,7 +68,7 @@ bool attach() {
     if (g_shared) return true;
 #ifdef _WIN32
     wchar_t name[64];
-    swprintf(name, 64, L"Local\\Kerosene.Instance.%lu", GetCurrentProcessId());
+    swprintf(name, 64, L"Local\\VexMenu.Instance.%lu", GetCurrentProcessId());
     g_mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), name);
     if (!g_mapping) return false;
     g_shared = static_cast<Shared*>(MapViewOfFile(g_mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared)));
@@ -265,6 +265,13 @@ bool heartbeat(double now) {
 }
 
 bool owner() { return !g_shared || g_owner; }
+
+// Any thread (pads.cpp's reader): the shared block's owner is another copy (after a hot reload, the new one).
+bool otherCopyOwns() {
+    if (!g_shared || !g_self) return false;
+    const int64_t o = g_shared->owner;
+    return o != 0 && o != g_self;
+}
 
 void rescan() {
     if (owner()) scan();

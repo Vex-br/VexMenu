@@ -68,63 +68,63 @@ enum {
 enum {
     VEXMENU_EVENT_MENU_OPENED = 1,
     VEXMENU_EVENT_MENU_CLOSED = 2,
-    VEXMENU_EVENT_ENTITY_SPAWNED = 3,        /* data: VexEntitySpawnedV1, for a ped or vehicle VexMenu created */
-    VEXMENU_EVENT_PLAYER_MODEL_CHANGED = 4,  /* data: VexModelChangedV1 */
+    VEXMENU_EVENT_ENTITY_SPAWNED = 3,        /* data: KeroEntitySpawnedV1, for a ped or vehicle VexMenu created */
+    VEXMENU_EVENT_PLAYER_MODEL_CHANGED = 4,  /* data: KeroModelChangedV1 */
     VEXMENU_EVENT_EFFECTS_OFF = 5,           /* "Turn Everything Off" was pressed: switch off what your addon applies */
     VEXMENU_EVENT_DATA_RELOADED = 6,         /* "Reload Data Files" finished (vehicle, ped, bookmark and location lists) */
-    VEXMENU_EVENT_TELEPORTED = 7,            /* data: VexTeleportedV1, after VexMenu moved the player to a place and landed */
-    VEXMENU_EVENT_CLEAN_MODE_CHANGED = 8     /* data: VexCleanModeV1 */
+    VEXMENU_EVENT_TELEPORTED = 7,            /* data: KeroTeleportedV1, after VexMenu moved the player to a place and landed */
+    VEXMENU_EVENT_CLEAN_MODE_CHANGED = 8     /* data: KeroCleanModeV1 */
 };
 enum { VEXMENU_ENTITY_PED = 0, VEXMENU_ENTITY_VEHICLE = 1 };
 enum { VEXMENU_MAX_SUBSCRIPTIONS = 32 };
 
-typedef struct VexEventV1 {
-    uint32_t size;       /* sizeof(VexEventV1) */
+typedef struct KeroEventV1 {
+    uint32_t size;       /* sizeof(KeroEventV1) */
     uint32_t type;       /* VEXMENU_EVENT_* */
     double time;         /* seconds, the clock VexMenu uses */
     const void* data;    /* the event's struct, or null; valid only during the callback */
     uint32_t data_size;
-} VexEventV1;
+} KeroEventV1;
 
-typedef struct VexEntitySpawnedV1 {
+typedef struct KeroEntitySpawnedV1 {
     uint32_t kind;       /* VEXMENU_ENTITY_* */
     uint64_t model;      /* the 64-bit model key */
     uint64_t entity[2];  /* the game's 16-byte entity reference; check it still exists before using it later */
-} VexEntitySpawnedV1;
+} KeroEntitySpawnedV1;
 
-typedef struct VexModelChangedV1 {
+typedef struct KeroModelChangedV1 {
     uint64_t old_model, new_model;
-} VexModelChangedV1;
+} KeroModelChangedV1;
 
-typedef struct VexTeleportedV1 {
+typedef struct KeroTeleportedV1 {
     float x, y, z;       /* where the player was put */
     uint32_t water;      /* 1: on a water surface */
-} VexTeleportedV1;
+} KeroTeleportedV1;
 
-typedef struct VexCleanModeV1 {
+typedef struct KeroCleanModeV1 {
     uint32_t on;         /* 1: clean recording mode is on: VexMenu draws nothing */
-} VexCleanModeV1;
+} KeroCleanModeV1;
 
 enum { VEXMENU_DATA_VEHICLE = 0, VEXMENU_DATA_PED = 1, VEXMENU_DATA_SCENARIO = 2 };
 
 enum { VEXMENU_STATE_MENU_OPEN = 1, VEXMENU_STATE_CLEAN_MODE = 2, VEXMENU_STATE_HIDDEN_FROM_CAPTURE = 4 };
 
-typedef void(VEXMENU_CALL* VexEventFn)(void* user, const VexEventV1* event);
+typedef void(VEXMENU_CALL* KeroEventFn)(void* user, const KeroEventV1* event);
 
 /* Handles. 0 is invalid. They stop being valid when VexMenu reloads. */
-typedef uint32_t VexMenu;
-typedef uint32_t VexItem;
+typedef uint32_t KeroMenu;
+typedef uint32_t KeroItem;
 
-typedef void(VEXMENU_CALL* VexTickFn)(void* user, double dt_seconds);
-typedef void(VEXMENU_CALL* VexActionFn)(void* user);
-typedef void(VEXMENU_CALL* VexToggleFn)(void* user, int32_t value);
-typedef void(VEXMENU_CALL* VexIntFn)(void* user, int32_t value);
-typedef void(VEXMENU_CALL* VexFloatFn)(void* user, float value);
+typedef void(VEXMENU_CALL* KeroTickFn)(void* user, double dt_seconds);
+typedef void(VEXMENU_CALL* KeroActionFn)(void* user);
+typedef void(VEXMENU_CALL* KeroToggleFn)(void* user, int32_t value);
+typedef void(VEXMENU_CALL* KeroIntFn)(void* user, int32_t value);
+typedef void(VEXMENU_CALL* KeroFloatFn)(void* user, float value);
 
-typedef void(VEXMENU_CALL* VexStringFn)(void* user, const char* value); /* the text the user typed */
+typedef void(VEXMENU_CALL* KeroStringFn)(void* user, const char* value); /* the text the user typed */
 /* Writes UTF-8, NUL-terminated, at most capacity bytes. */
-typedef void(VEXMENU_CALL* VexTextFn)(void* user, char* out, uint32_t capacity);
-typedef void(VEXMENU_CALL* VexJobFn)(void* user);
+typedef void(VEXMENU_CALL* KeroTextFn)(void* user, char* out, uint32_t capacity);
+typedef void(VEXMENU_CALL* KeroJobFn)(void* user);
 
 /* Filled in by the addon in vexmenu_addon_info. id must be unique: [A-Za-z0-9._-], e.g. "io.github.you.chaos". */
 typedef struct VexMenuAddonInfoV1 {
@@ -152,66 +152,66 @@ typedef struct VexMenuApiV1 {
     void* context;
 
     /* Runs fn every frame (one tick per addon; null removes it). */
-    int32_t(VEXMENU_CALL* register_tick)(void* ctx, VexTickFn fn, void* user);
+    int32_t(VEXMENU_CALL* register_tick)(void* ctx, KeroTickFn fn, void* user);
 
     /* Stop being called now. Don't call this from DllMain: VexMenu may already be unloaded (Insert reloads every plugin). */
     int32_t(VEXMENU_CALL* unregister_addon)(void* ctx);
 
     /* Runs fn on the worker fiber, where it may wait. VEXMENU_QUEUE_FULL when too many are pending. */
-    int32_t(VEXMENU_CALL* post_job)(void* ctx, const char* label, VexJobFn fn, void* user);
+    int32_t(VEXMENU_CALL* post_job)(void* ctx, const char* label, KeroJobFn fn, void* user);
 
     /* Your first page is your entry on the Addons page. */
-    VexMenu(VEXMENU_CALL* menu_create)(void* ctx, const char* title);
-    int32_t(VEXMENU_CALL* menu_set_visible)(void* ctx, VexMenu menu, int32_t visible);
+    KeroMenu(VEXMENU_CALL* menu_create)(void* ctx, const char* title);
+    int32_t(VEXMENU_CALL* menu_set_visible)(void* ctx, KeroMenu menu, int32_t visible);
 
     /* Items. VexMenu keeps each value and calls fn on every change. Each returns 0 on failure. */
-    VexItem(VEXMENU_CALL* add_action)(void* ctx, VexMenu menu, const char* label, const char* description,
-                                        VexActionFn fn, void* user);
-    VexItem(VEXMENU_CALL* add_toggle)(void* ctx, VexMenu menu, const char* label, const char* description,
-                                        int32_t initial, VexToggleFn fn, void* user);
+    KeroItem(VEXMENU_CALL* add_action)(void* ctx, KeroMenu menu, const char* label, const char* description,
+                                        KeroActionFn fn, void* user);
+    KeroItem(VEXMENU_CALL* add_toggle)(void* ctx, KeroMenu menu, const char* label, const char* description,
+                                        int32_t initial, KeroToggleFn fn, void* user);
 
     /* fmt: one printf conversion for the number (%d / %i; for add_float %f %g %e), flags, a width and a precision of
      * up to two digits, any text and %% around it ("%d s", "%d%%", "x%.1f"). Anything else shows as %d / %.2f. */
-    VexItem(VEXMENU_CALL* add_int)(void* ctx, VexMenu menu, const char* label, const char* description,
+    KeroItem(VEXMENU_CALL* add_int)(void* ctx, KeroMenu menu, const char* label, const char* description,
                                      int32_t initial, int32_t min, int32_t max, int32_t step, const char* fmt,
-                                     VexIntFn fn, void* user);
+                                     KeroIntFn fn, void* user);
 
-    VexItem(VEXMENU_CALL* add_float)(void* ctx, VexMenu menu, const char* label, const char* description,
+    KeroItem(VEXMENU_CALL* add_float)(void* ctx, KeroMenu menu, const char* label, const char* description,
                                        float initial, float min, float max, float step, const char* fmt,
-                                       VexFloatFn fn, void* user);
-    VexItem(VEXMENU_CALL* add_list)(void* ctx, VexMenu menu, const char* label, const char* description,
+                                       KeroFloatFn fn, void* user);
+    KeroItem(VEXMENU_CALL* add_list)(void* ctx, KeroMenu menu, const char* label, const char* description,
                                       const char* const* options, uint32_t option_count, int32_t initial,
-                                      VexIntFn fn, void* user);
+                                      KeroIntFn fn, void* user);
 
-    VexItem(VEXMENU_CALL* add_link)(void* ctx, VexMenu menu, const char* label, const char* description,
-                                      VexMenu target);
+    KeroItem(VEXMENU_CALL* add_link)(void* ctx, KeroMenu menu, const char* label, const char* description,
+                                      KeroMenu target);
 
     /* Read-only row; fn supplies the right-hand text each time it is drawn, so keep it fast. */
-    VexItem(VEXMENU_CALL* add_info)(void* ctx, VexMenu menu, const char* label, const char* description,
-                                      VexTextFn fn, void* user);
+    KeroItem(VEXMENU_CALL* add_info)(void* ctx, KeroMenu menu, const char* label, const char* description,
+                                      KeroTextFn fn, void* user);
 
     /* Change an item after creation. item_remove hides it; handles are never reused. */
-    int32_t(VEXMENU_CALL* item_set_label)(void* ctx, VexItem item, const char* label);
-    int32_t(VEXMENU_CALL* item_set_badge)(void* ctx, VexItem item, int32_t badge);
-    int32_t(VEXMENU_CALL* item_set_toggle)(void* ctx, VexItem item, int32_t value);
-    int32_t(VEXMENU_CALL* item_set_int)(void* ctx, VexItem item, int32_t value);
-    int32_t(VEXMENU_CALL* item_set_float)(void* ctx, VexItem item, float value);
-    int32_t(VEXMENU_CALL* item_set_list)(void* ctx, VexItem item, int32_t index);
+    int32_t(VEXMENU_CALL* item_set_label)(void* ctx, KeroItem item, const char* label);
+    int32_t(VEXMENU_CALL* item_set_badge)(void* ctx, KeroItem item, int32_t badge);
+    int32_t(VEXMENU_CALL* item_set_toggle)(void* ctx, KeroItem item, int32_t value);
+    int32_t(VEXMENU_CALL* item_set_int)(void* ctx, KeroItem item, int32_t value);
+    int32_t(VEXMENU_CALL* item_set_float)(void* ctx, KeroItem item, float value);
+    int32_t(VEXMENU_CALL* item_set_list)(void* ctx, KeroItem item, int32_t index);
 
-    int32_t(VEXMENU_CALL* item_remove)(void* ctx, VexItem item);
+    int32_t(VEXMENU_CALL* item_remove)(void* ctx, KeroItem item);
 
     /* A corner message. log writes to ViceHook.log tagged with your id. */
     void(VEXMENU_CALL* notify)(void* ctx, const char* utf8);
     void(VEXMENU_CALL* log)(void* ctx, int32_t level, const char* utf8);
 
     /* Events (ABI 1.1): check VEXMENU_API_HAS(api, subscribe) first. Returns a handle (above 0), or 0 on failure. */
-    int32_t(VEXMENU_CALL* subscribe)(void* ctx, uint32_t event_type, VexEventFn fn, void* user);
+    int32_t(VEXMENU_CALL* subscribe)(void* ctx, uint32_t event_type, KeroEventFn fn, void* user);
     int32_t(VEXMENU_CALL* unsubscribe)(void* ctx, int32_t handle);
 
     /* Dynamic pages (ABI 1.1). menu_clear removes every item of a page at once; their handles stop working. */
-    int32_t(VEXMENU_CALL* menu_clear)(void* ctx, VexMenu menu);
-    int32_t(VEXMENU_CALL* item_set_visible)(void* ctx, VexItem item, int32_t visible);
-    int32_t(VEXMENU_CALL* item_set_description)(void* ctx, VexItem item, const char* description);
+    int32_t(VEXMENU_CALL* menu_clear)(void* ctx, KeroMenu menu);
+    int32_t(VEXMENU_CALL* item_set_visible)(void* ctx, KeroItem item, int32_t visible);
+    int32_t(VEXMENU_CALL* item_set_description)(void* ctx, KeroItem item, const char* description);
 
     /* Your own folder, mods\VexMenu\addons\<id>\ (made if missing): UTF-8 with a closing backslash. VEXMENU_LIMIT if too small. */
     int32_t(VEXMENU_CALL* get_data_dir)(void* ctx, char* out, uint32_t capacity);
@@ -228,24 +228,24 @@ typedef struct VexMenuApiV1 {
     /* A place for Teleport > Locations. x, y, z are game coordinates (z 0: find the ground). region and district may be NULL;
      * category is shown as "<your name>: <category>". The same can be a locations.txt in your data folder (VexMenu's
      * format: id|x|y|z|region|district|category|flags|name|area). A themes folder in your data folder adds themes to
-     * Menu Settings > Accent Color, named "<your name>: <theme name>". */
+     * Settings > Appearance > Accent Color, named "<your name>: <theme name>". */
     int32_t(VEXMENU_CALL* add_location)(void* ctx, const char* name, float x, float y, float z, const char* region, const char* district, const char* category);
 
     /* A heading on a page: shown as "---- label ----". An empty label gives a plain separator line. */
-    VexItem(VEXMENU_CALL* add_header)(void* ctx, VexMenu menu, const char* label);
+    KeroItem(VEXMENU_CALL* add_header)(void* ctx, KeroMenu menu, const char* label);
 
     /* A row that shows `initial` on the right; selecting it opens a text prompt (`prompt`, or the label when NULL) and, once
      * the user confirms, fn(user, text) is called with up to VEXMENU_MAX_TEXT characters. Cancelling does nothing.
      * item_set_text changes the shown text (fn is not called). */
-    VexItem(VEXMENU_CALL* add_text_input)(void* ctx, VexMenu menu, const char* label, const char* description, const char* prompt,
-                                            const char* initial, VexStringFn fn, void* user);
-    int32_t(VEXMENU_CALL* item_set_text)(void* ctx, VexItem item, const char* text);
+    KeroItem(VEXMENU_CALL* add_text_input)(void* ctx, KeroMenu menu, const char* label, const char* description, const char* prompt,
+                                            const char* initial, KeroStringFn fn, void* user);
+    int32_t(VEXMENU_CALL* item_set_text)(void* ctx, KeroItem item, const char* text);
 
     /* Keep the value of a toggle, number, list or text item between sessions (call it right after creating the item).
      * VexMenu stores it in values.ini in your data folder under "<page title>/<label>", so give saved items a label that is
      * unique on their page and don't rename them. If a value was saved, it replaces the one you created the item with,
      * and your callback is called with it on the next tick (not inside init). The user can turn this off in Addon Settings. */
-    int32_t(VEXMENU_CALL* item_set_saved)(void* ctx, VexItem item, int32_t saved);
+    int32_t(VEXMENU_CALL* item_set_saved)(void* ctx, KeroItem item, int32_t saved);
 } VexMenuApiV1;
 
 typedef int32_t(VEXMENU_CALL* VexMenuAddonInfoFn)(VexMenuAddonInfoV1* out);

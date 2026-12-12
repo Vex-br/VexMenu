@@ -227,6 +227,8 @@ int indexOf(uint32_t h) {
 int kindOf(uint32_t h) { classify(); const int i = indexOf(h); return i < 0 ? kOther : g_kind[size_t(i)]; }
 int classOf(uint32_t h) { classify(); const int i = indexOf(h); return i < 0 ? -1 : g_class[size_t(i)]; }
 std::string nameOf(uint32_t h) { const Weapon* w = find(h); return w ? w->name : util::fmt("0x%08X", h); }
+// The name the menu shows: the selected language's (nameOf is the English, for the log).
+std::string shownName(uint32_t h) { return i18n::nameHash("weapon", h, nameOf(h)); }
 
 bool onBody(const Ped& p, uint32_t w) { return carried(p, w); }
 
@@ -240,7 +242,7 @@ std::string carriedNames(int kind) {
     std::string s;
     for (uint32_t h : g_bodyCache)
         if (kindOf(h) == kind) s += (s.empty() ? "" : ", ") + nameOf(h);
-    return s.empty() ? i18n::tr("none") : s;
+    return s.empty() ? std::string("none") : s;
 }
 
 std::vector<uint32_t> carriedOfKind(const Ped& p, int kind) {
@@ -290,10 +292,10 @@ std::string describe(const std::vector<uint32_t>& weapons) {
     for (int k = 0; k < kOther; ++k) {
         if (want[k].empty()) continue;
         std::string names;
-        for (uint32_t h : want[k]) names += (names.empty() ? "" : ", ") + nameOf(h);
-        out += util::fmt("%s%s: %s.", out.empty() ? "" : " ", kKindName[k], names.c_str());
+        for (uint32_t h : want[k]) names += (names.empty() ? "" : ", ") + shownName(h);
+        out += util::fmt("%s%s: %s.", out.empty() ? "" : " ", i18n::tr(kKindName[k]).c_str(), names.c_str());
     }
-    if (!extra.empty()) out += " Not carried (no room): " + extra + ".";
+    if (!extra.empty()) out += (out.empty() ? "" : " ") + util::fmt("Not carried (no room): %s.", extra.c_str());
     return out.empty() ? i18n::tr("None of its weapons are in this game build.") : out;
 }
 
@@ -329,7 +331,7 @@ bool clearKind(const Ped& p, int kind, std::string* note) {
             util::log("weapons: loadout: removing class %d also took %s; giving it back", cls, nameOf(h).c_str());
             std::string why;
             giveOne(p, h, Fit::Keep, &why);
-            if (!waitOnBody(p, h, 30) && note) *note += (note->empty() ? "" : ", ") + nameOf(h) + " went to your inventory";
+            if (!waitOnBody(p, h, 30) && note) *note += (note->empty() ? "" : ", ") + util::fmt("%s went to your inventory", shownName(h).c_str());
             return false;
         }
     }
@@ -395,9 +397,9 @@ void apply(Loadout lo, bool keepRest) {
         if (!failed.empty()) {
             std::string f;
             for (const std::string& s : failed) f += (f.empty() ? "" : ", ") + s;
-            msg += ". The game didn't take: " + f;
+            msg += util::fmt(". The game didn't take: %s", f.c_str());
         }
-        if (!extra.empty()) msg += ". No room for: " + extra;
+        if (!extra.empty()) msg += util::fmt(". No room for: %s", extra.c_str());
         if (!note.empty()) msg += ". " + note;
         util::notify("%s", msg.c_str());
         util::log("weapons: loadout \"%s\": %d changes, %zu failed", lo.name.c_str(), changed, failed.size());
@@ -507,6 +509,7 @@ int g_loadoutsMenu = -1, g_builderMenu = -1, g_savedMenu = -1;
 void buildLoadoutMenus() {
     g_loadoutsMenu = ui::create("Loadouts", "loadouts");
     g_builderMenu = ui::create("Build a Loadout", "loadout_builder");
+    ui::get(g_builderMenu).remember = false;  // its picks follow what you carry; loadouts.txt keeps saved loadouts
     g_savedMenu = ui::create("Loadout", "loadout_saved");
 
     ui::get(g_loadoutsMenu).rebuild = [](ui::Menu& m) {
@@ -514,7 +517,7 @@ void buildLoadoutMenus() {
         classify();
         loadSaved();
         for (int k : {kLong, kHand, kMelee, kThrow}) {
-            m.info(kKindName[k], util::fmt("What you carry: %d place%s on your body.", kKindCap[k], kKindCap[k] == 1 ? "" : "s"),
+            m.info(i18n::tr(kKindName[k]), util::fmt("What you carry: %d place%s on your body.", kKindCap[k], i18n::plural(kKindCap[k])),
                    [k] { return carriedNames(k); });
         }
         m.link("Build a Loadout", g_builderMenu,
@@ -532,7 +535,7 @@ void buildLoadoutMenus() {
         });
         for (size_t i = 0; i < std::size(kPresets); ++i) {
             const Loadout lo = preset(i);
-            m.action(lo.name, "Equip: " + describe(lo.weapons) + " Replaces what you carry of those kinds; nothing is dropped.",
+            m.action(lo.name, util::fmt("Equip: %s Replaces what you carry of those kinds; nothing is dropped.", describe(lo.weapons).c_str()),
                      [i] { apply(preset(i), false); })
                 .val([] { return i18n::tr("Preset"); });
         }
@@ -751,7 +754,7 @@ int buildMenu() {
             uint32_t w = currentWeapon(game::me());
             validate();
             const Weapon* k = find(w);
-            return k ? k->name : (w == kUnarmed ? i18n::tr("Unarmed") : util::fmt("0x%08X", w));
+            return k ? k->name : (w == kUnarmed ? std::string("Unarmed") : util::fmt("0x%08X", w));
         });
 
     ui::get(giveM).rebuild = [](ui::Menu& m) {
@@ -817,4 +820,7 @@ void tick(double now) {
     }
 }
 
+// The ped you become (asplayer.cpp, 0.11.0): your carried weapons go with you.
+std::vector<uint32_t> carriedList(const Ped& p) { return game::exists(p) ? carriedAll(p) : std::vector<uint32_t>{}; }
+bool giveTo(const Ped& p, uint32_t w) { return game::exists(p) && give(p, w, false); }
 }  // namespace weapons

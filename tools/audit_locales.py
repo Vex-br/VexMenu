@@ -110,7 +110,15 @@ def literals(arg):
 
 
 def combine(matches):
-    return matches[0].start(), "".join(json.loads(m.group().replace(r"\'", "'")) for m in matches)
+    def decode(match):
+        raw = match.group().replace(r"\'", "'")
+        def utf8_escape(value):
+            data = bytes.fromhex(value.group().replace(r"\x", ""))
+            return json.dumps(data.decode("utf-8", errors="replace"))[1:-1]
+        raw = re.sub(r"(?<!\\)(?:\\x[0-9a-fA-F]{2})+", utf8_escape, raw)
+        return json.loads(raw)
+
+    return matches[0].start(), "".join(decode(m) for m in matches)
 
 
 def scan(source):
