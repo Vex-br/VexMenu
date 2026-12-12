@@ -28,14 +28,18 @@ def checked(path, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("official_zip", type=Path)
+    parser.add_argument("--out-dir", type=Path, help="existing destination under the versions directory")
     args = parser.parse_args()
     versions = Path(r"C:\Downloads\GTA_6\VexMenu\versoes")
     checked(versions, versions)
     source = checked(args.official_zip.absolute(), versions)
     if digest(source.read_bytes()) != OFFICIAL_SHA256:
         raise ValueError("Unexpected SHA-256 for the upstream LARP package")
-    folder = checked(versions / f"VexMenu-{VERSION}", versions)
-    archive = checked(versions / f"VexMenu-{VERSION}-vodka.zip", versions)
+    output = checked(args.out_dir.absolute(), versions) if args.out_dir else versions
+    if not output.is_dir():
+        raise ValueError("Output directory does not exist")
+    folder = checked(output / f"VexMenu-{VERSION}", output)
+    archive = checked(output / f"VexMenu-{VERSION}-vodka.zip", output)
     if folder.exists() or archive.exists():
         raise FileExistsError("Release outputs already exist")
     build = (ROOT / "build/VexMenu.asi").read_bytes()
@@ -51,6 +55,10 @@ def main():
         "INSTALL-vodka.md": (ROOT / "release/INSTALL-vodka.md").read_bytes(),
         "licenses/THIRD-PARTY.txt": (ROOT / "release/THIRD-PARTY.txt").read_bytes(),
     }
+    # The README shares its checked-in screenshot with the GitHub page.
+    screenshot = Path("docs/images/vexmenu-0.11.0-vodka.png")
+    if (ROOT / screenshot).is_file():
+        files[screenshot.as_posix()] = checked(ROOT / screenshot, ROOT).read_bytes()
     with zipfile.ZipFile(source) as upstream:
         for in_zip, destination in {
             "bin/xinput1_4.dll": "xinput1_4.dll",

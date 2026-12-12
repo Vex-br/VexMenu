@@ -58,3 +58,16 @@ research/*/*
 tools/re/wardrobe/
 research/vicerpf-src/
 tests/sim/native_db.inc
+
+# ---- User settings and saved VexMenu data ----------------------------------------------------
+settings.ini
+ViceHook.ini
+outfits.ini
+bodyshape.ini
+state.ini
+keybinds.ini
+saved_npcs.ini
+saved_looks.ini
+bookmarks.txt
+loadouts.txt
+*.sav
