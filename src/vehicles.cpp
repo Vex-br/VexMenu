@@ -441,7 +441,7 @@ void spawnNow(uint64_t key, const std::string& label0, const std::string& setup)
               spot.pos.x, spot.pos.y, spot.pos.z, spot.heading, spot.level ? "found at" : "assumed at", spot.ground, removed,
               inOld && !oldGone ? " (the one you were in stayed: you're still in it)" : "",
               seat ? (game::vehicle() == v ? "you're in it" : "you didn't get in") : "you stay where you are");
-    util::notify("Spawned %s", label.c_str());
+    util::notify("Vehicle ready (%s)", label.c_str());
 
     // 5. Its first second is watched (vehicles::tick): one that sinks through the ground is put back.
     g_watch.push_back({v, spot, label, util::now() + 1.0});

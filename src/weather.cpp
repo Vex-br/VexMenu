@@ -219,8 +219,8 @@ int indexOf(const char* id) {
 }
 }  // namespace
 
-void apply(int i) {
-    if (i < 0 || i >= kTypeCount) return;
+bool apply(int i) {
+    if (i < 0 || i >= kTypeCount) return false;
     const uint32_t before = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
     if (g_cur < 0) g_gameHash = before;  // the game's own weather, to hand back to later
     g_cur = i;
@@ -242,6 +242,7 @@ void apply(int i) {
         if (g_main[r] == i) g_sel = int(r);
     g_check = util::now() + 0.5;
     if (g_tcHash) tcApply(0.5f);  // a weather change can drop the script modifier
+    return !refused;
 }
 
 // The weather back to the game's (not rain, wind or snow).
@@ -316,6 +317,19 @@ bool applyName(const std::string& name) {
         if (util::lower(name) == kTypes[i].id || util::lower(name) == util::lower(kTypes[i].label)) { apply(i); return true; }
     util::log("weather: no weather type \"%s\"", name.c_str());
     return false;
+}
+
+bool applyScene(const char* id) {
+    const int type = indexOf(id);
+    if (type < 0 || !game::nativeOk(kSetWeather)) {
+        util::notify("Weather preset unavailable");
+        return false;
+    }
+    // A previous rain/snow overlay would mask the preset. Keep the user's weather lock setting.
+    const bool keep = g_keep;
+    setRain(0);
+    g_keep = keep;
+    return apply(type);
 }
 
 void logState(const char* tag) {

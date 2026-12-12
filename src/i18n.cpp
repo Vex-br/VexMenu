@@ -172,6 +172,16 @@ std::string tr(std::string_view source) {
     return lookup(textKey(source), source);
 }
 
+// Apply the locale only to formatted display values, leaving saved data and game IDs alone.
+std::string displayDecimal(std::string formatted) {
+    if (g_language == kDefaultLanguage)
+        for (size_t i = 1; i + 1 < formatted.size(); ++i)
+            if (formatted[i] == '.' && formatted[i - 1] >= '0' && formatted[i - 1] <= '9' &&
+                formatted[i + 1] >= '0' && formatted[i + 1] <= '9')
+                formatted[i] = ',';
+    return formatted;
+}
+
 std::string name(const char* domain, std::string_view id, std::string_view fallback) {
     std::string key = "name.";
     key += domain ? domain : "text";

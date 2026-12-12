@@ -28,7 +28,7 @@ const char* const kPlaceNames[] = {"Bottom Right", "Bottom Centre", "Top Right"}
 
 // ---- settings (settings.ini: speedo_on, speedo_units, speedo_pos) ----
 bool g_on = false;
-int g_units = MPH;
+int g_units = KMH;
 int g_place = BOTTOM_RIGHT;
 
 // ---- per frame ----
@@ -108,15 +108,17 @@ void sample(double now, const engine::Vec3& p, float s) {
     g_gameAvg = n ? float(sum / n) : -1;
 }
 
-std::string inUnits(float mps) { return util::fmt(g_units == MPS ? "%.1f" : "%.0f", mps * kPerMps[g_units]); }
+std::string inUnits(float mps) {
+    return i18n::displayDecimal(util::fmt(g_units == MPS ? "%.1f" : "%.0f", mps * kPerMps[g_units]));
+}
 
 std::string checkText() {
     if (!g_on) return i18n::tr("speedometer off");
     if (!g_have) return i18n::tr("get in a vehicle");
     if (g_measured < 3.f || g_gameAvg < 0) return i18n::tr("drive above 10 km/h");
     const float f = kPerMps[g_units];
-    return util::fmt("game %.1f / moved %.1f %s (%.0f%%)", g_gameAvg * f, g_measured * f, kUnitNames[g_units],
-                     g_measured > 0 ? 100.f * g_gameAvg / g_measured : 0.f);
+    return i18n::displayDecimal(util::fmt("game %.1f / moved %.1f %s (%.0f%%)", g_gameAvg * f, g_measured * f,
+                                          kUnitNames[g_units], g_measured > 0 ? 100.f * g_gameAvg / g_measured : 0.f));
 }
 }  // namespace
 

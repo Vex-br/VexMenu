@@ -301,6 +301,7 @@ int buildMenu() {
 
     ui::get(about)
         .info("VexMenu", "A Brazilian story-mode menu for GTA VI, built with the ViceHook SDK.", [] { return std::string("v" VEXMENU_VERSION_STRING); })
+        .info("Community", "Made by Vex for the Brazilian GTA VI community.")
         .info("Target", "", [] { return std::string(VEXMENU_GAME_BUILD_STR); })
         .info("ViceHook", "Script hook, overlay and spawn calls: github.com/0x000NULL/vicehook (MIT).")
         .info("GTA VI NativeDB", "Native names and signatures: ScriptHook VI's NativeDB (CC BY 4.0), github.com/modpapi/scripthook-vi.")

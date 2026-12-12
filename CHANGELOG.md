@@ -5,6 +5,20 @@ Entries up to 0.10.1-alpha are the upstream Kerosene history. The project was na
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.10.5-alpha (2026-12-11)
+
+**Brazilian themes, localized displays and time-and-weather presets.**
+
+Added
+
+- **Ipê and Azulejo.** Two optional Brazilian themes and a mosaic detail in Verde Brasil.
+- **Time and weather presets.** Late Afternoon (17:30, sunny), Summer Rain (15:00, showers) and Clear Night (22:00, clear).
+- **Community credit.** A note from Vex for the Brazilian GTA VI community in About.
+
+Changed
+
+- **Brazilian Portuguese.** Decimal commas on screen, shorter vehicle and saved-outfit messages, and km/h as the default speed unit.
+
 ## 0.10.4-alpha (2026-12-10)
 
 **Verde Brasil now uses a dark panel with a green and gold frame.**

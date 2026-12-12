@@ -1258,7 +1258,7 @@ void navigate() {
 std::string valueText(const Item& it) {
     switch (it.type) {
     case Type::Int: return util::fmt(it.fmt ? it.fmt : "%d", *it.i);
-    case Type::Float: return util::fmt(it.fmt ? it.fmt : "%.2f", *it.f);
+    case Type::Float: return i18n::displayDecimal(util::fmt(it.fmt ? it.fmt : "%.2f", *it.f));
     case Type::List: return it.opts.empty() ? "-" : i18n::tr(it.opts[size_t(*it.i) % it.opts.size()]);
     default: return it.value ? it.value() : std::string();
     }

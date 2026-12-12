@@ -247,7 +247,12 @@ const float kSpeeds[] = {1.0f, 0.5f, 0.25f, 0.1f};
 const char* const kSpeedNames[] = {"1.0x (normal)", "0.5x", "0.25x", "0.1x"};
 int g_hour = 12, g_minute = 0;
 bool g_clockFrozen = false;
-// Weather: weather.cpp (0.9.2).
+
+void setClock(int hour, int minute) {
+    g_hour = hour;
+    g_minute = minute;
+    CLOCK::SET_CLOCK_TIME(hour, minute, 0, FALSE);
+}
 
 // ---- mission ----
 double g_failArmed = 0;
@@ -352,16 +357,28 @@ void labArea(float r, uint32_t flags) {
 
 int buildTime() {
     int id = ui::create("Time & Weather", "time_weather");
+    int scenes = ui::create("Time & Weather Presets", "time_weather_presets");
+    ui::get(scenes)
+        .action("Late Afternoon", "Set the time to 17:30 with sunny skies.", [] {
+            if (weather::applyScene("am_sunny")) setClock(17, 30);
+        })
+        .action("Summer Rain", "Set the time to 15:00 with rain showers.", [] {
+            if (weather::applyScene("am_shower")) setClock(15, 0);
+        })
+        .action("Clear Night", "Set the time to 22:00 with clear skies.", [] {
+            if (weather::applyScene("am_clear")) setClock(22, 0);
+        });
     ui::get(id)
+        .link("Time & Weather Presets", scenes, "Set the time and weather together.")
         .list("Slow Motion Preset", &g_speedPreset, names(kSpeedNames), "Game speed presets.", [] { g_speed = kSpeeds[g_speedPreset]; })
         .real("Game Speed", &g_speed, 0.1f, 1.0f, 0.05f, "%.2fx", "Fine control of game speed (MISC::SET_TIME_SCALE, held every frame).")
         .integer("Time of Day", &g_hour, 0, 23, 1, "%02d:00", "Scrub the clock: the game follows as you scroll.",
-                 [] { CLOCK::SET_CLOCK_TIME(g_hour, g_minute, 0, FALSE); })
-        .integer("Minute", &g_minute, 0, 55, 5, ":%02d", "Fine-tune the minute.", [] { CLOCK::SET_CLOCK_TIME(g_hour, g_minute, 0, FALSE); })
-        .action("Morning 07:00", "", [] { g_hour = 7; g_minute = 0; CLOCK::SET_CLOCK_TIME(7, 0, 0, FALSE); })
-        .action("Noon 12:00", "", [] { g_hour = 12; g_minute = 0; CLOCK::SET_CLOCK_TIME(12, 0, 0, FALSE); })
-        .action("Sunset 19:00", "", [] { g_hour = 19; g_minute = 0; CLOCK::SET_CLOCK_TIME(19, 0, 0, FALSE); })
-        .action("Midnight 00:00", "", [] { g_hour = 0; g_minute = 0; CLOCK::SET_CLOCK_TIME(0, 0, 0, FALSE); })
+                 [] { setClock(g_hour, g_minute); })
+        .integer("Minute", &g_minute, 0, 55, 5, ":%02d", "Fine-tune the minute.", [] { setClock(g_hour, g_minute); })
+        .action("Morning 07:00", "", [] { setClock(7, 0); })
+        .action("Noon 12:00", "", [] { setClock(12, 0); })
+        .action("Sunset 19:00", "", [] { setClock(19, 0); })
+        .action("Midnight 00:00", "", [] { setClock(0, 0); })
         .toggle("Freeze Clock", &g_clockFrozen, "Stops time from passing.", [] { CLOCK::PAUSE_CLOCK(g_clockFrozen ? TRUE : FALSE, FALSE); });
     weather::addItems(id);
     return id;

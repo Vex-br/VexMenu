@@ -91,7 +91,7 @@ struct Settings {
     // Info panel
     bool info = false, infoCoords = true, infoHeading = true, infoSpeed = true, infoTime = true, infoFps = true,
          infoWanted = false, infoCounts = false;
-    int infoPlace = 0, infoUnits = 0;
+    int infoPlace = 0, infoUnits = 1;  // 0 = mph, 1 = km/h (saved values)
     // Style
     int textSize = 1, thick = 1, opacity = 100, tracerFrom = 0;
     bool outline = true, fade = true;
@@ -509,7 +509,7 @@ void edgeArrow(Vec3 p, uint32_t c, float a, const std::string& text) {
     if (!text.empty()) label(text, x, y + sy + textSize() * 0.6f, c, a);
 }
 
-std::string metres(float d) { return d >= 1000.f ? util::fmt("%.1f km", d / 1000.f) : util::fmt("%.0f m", d); }
+std::string metres(float d) { return d >= 1000.f ? i18n::displayDecimal(util::fmt("%.1f km", d / 1000.f)) : util::fmt("%.0f m", d); }
 
 // ---- the parts ----------------------------------------------------------------------------------
 void drawPeds(Vec3 me) {
@@ -992,7 +992,7 @@ const char* compass(float deg) {  // GTA heading: 0 north, counter-clockwise
 
 void drawInfo(Vec3 me, const Handle& player) {
     std::vector<std::string> lines;
-    if (S.infoCoords) lines.push_back(util::fmt("X %.1f  Y %.1f  Z %.1f", me.x, me.y, me.z));
+    if (S.infoCoords) lines.push_back(i18n::displayDecimal(util::fmt("X %.1f  Y %.1f  Z %.1f", me.x, me.y, me.z)));
     if (S.infoHeading) {
         const float deg = std::fmod(ent::heading(player) * 57.29578f + 360.f, 360.f);
         lines.push_back(util::fmt("%s %.0f° %s", i18n::tr("Heading").c_str(), deg, compass(deg)));
