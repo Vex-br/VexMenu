@@ -669,8 +669,8 @@ bool switchLead(bool toJason, std::string* why) {
         brought = exists(target);
         for (int i = 0; i < 40 && brought && !PED::IS_PED_READY_TO_RENDER(target); ++i) WAIT(50);
     }
-    if (!exists(target)) return fail(util::fmt(i18n::tr("the game wouldn't bring %s into the world right now").c_str(), name.c_str()));
-    if (ENTITY::IS_ENTITY_DEAD(target)) return fail(util::fmt(i18n::tr("%s is down right now").c_str(), name.c_str()));
+    if (!exists(target)) return fail(util::fmt(i18n::tr("the game wouldn't bring %s into the world right now").c_str(), i18n::tr(name).c_str()));
+    if (ENTITY::IS_ENTITY_DEAD(target)) return fail(util::fmt(i18n::tr("%s is down right now").c_str(), i18n::tr(name).c_str()));
     util::log("lead switch to %s: in the world %s, visible %d, in a vehicle %d, other-protagonist native %d", name.c_str(),
               brought ? "(brought in)" : "already", ENTITY::IS_ENTITY_VISIBLE(target) ? 1 : 0,
               PED::IS_PED_IN_ANY_VEHICLE(target, FALSE, FALSE, FALSE) ? 1 : 0, vh::invoke<BOOL>(kOtherAvailable) ? 1 : 0);
@@ -695,7 +695,7 @@ bool switchLead(bool toJason, std::string* why) {
     vh::invoke<uint64_t>(kChangePlayerPed, player(), target, FALSE, FALSE, FALSE);
     bool moved = false;
     for (int i = 0; i < 40 && !(moved = me() == target); ++i) WAIT(50);
-    if (!moved) return fail(util::fmt(i18n::tr("the game didn't switch to %s").c_str(), name.c_str()));
+    if (!moved) return fail(util::fmt(i18n::tr("the game didn't switch to %s").c_str(), i18n::tr(name).c_str()));
     WAIT(150);  // a few frames after the switch, then trade places
     if (exists(from)) teleport(from, offset(from, -3.0f, 0.f, 0.f));  // the one you left: a step to your other side
     teleport(target, spot);
@@ -707,7 +707,7 @@ bool switchLead(bool toJason, std::string* why) {
               brought ? ", brought into the world for it" : "");
     if (brought)
         util::notify(i18n::tr("%s wasn't out in the world, so VexMenu brought them in for the swap. If this part of the story "
-                              "is the other one's, swap back before starting a mission or saving").c_str(), name.c_str());
+                              "is the other one's, swap back before starting a mission or saving").c_str(), i18n::tr(name).c_str());
     return true;
 }
 
@@ -994,7 +994,7 @@ static bool recoverStory(std::string* why) {
         fixBody(hash);
         if (hash != tries.front())
             util::notify(i18n::tr("Your own story character wouldn't come back, so you're %s").c_str(),
-                         hash == kJason ? "Jason" : hash == kLucia ? "Lucia" : util::fmt("0x%08X", hash).c_str());
+                         i18n::tr(hash == kJason ? "Jason" : hash == kLucia ? "Lucia" : util::fmt("0x%08X", hash)).c_str());
         return backHome(hash, "from the game's record");
     }
     if (why) *why = i18n::tr("the game wouldn't hand out Jason or Lucia right now: try again outside a mission or loading screen");
@@ -1303,13 +1303,17 @@ std::vector<Ped> nearbyPeds(float radius, int max) {
     Ped self = me();
     if (!self.valid()) return out;
     Vector3 c = coords(self);
+    // Snapshot distance once. Sorting moving peds by live coordinate reads
+    // wastes native calls and can give std::sort inconsistent comparisons.
+    std::vector<std::pair<float, Ped>> nearby;
     auto accept = [&](const Entity& e) {
-        if ((int)out.size() >= max || e == self) return false;
-        for (const Ped& o : out)
-            if (o == e) return false;
+        if ((int)nearby.size() >= max || e == self) return false;
+        for (const auto& o : nearby)
+            if (o.second == e) return false;
         if (!ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_PED(e) || PED::IS_PED_A_PLAYER(e)) return false;
-        if (dist(coords(e), c) > radius) return false;
-        out.push_back(e);
+        const float distance = dist(coords(e), c);
+        if (!std::isfinite(distance) || distance > radius) return false;
+        nearby.emplace_back(distance, e);
         return true;
     };
     bool managed = nativeOk(id::GET_PED_NEARBY_PEDS) &&
@@ -1319,7 +1323,7 @@ std::vector<Ped> nearbyPeds(float radius, int max) {
     if (!managed) {
         // Ring sampling: the closest ped to 9 points around the player.
         const float r = radius * 0.6f;
-        for (int i = -1; i < 8 && (int)out.size() < max; ++i) {
+        for (int i = -1; i < 8 && (int)nearby.size() < max; ++i) {
             Vector3 p = c;
             if (i >= 0) { p.x += r * std::cos(i * 0.785398f); p.y += r * std::sin(i * 0.785398f); }
             Entity found;
@@ -1327,7 +1331,9 @@ std::vector<Ped> nearbyPeds(float radius, int max) {
                 accept(found);
         }
     }
-    std::sort(out.begin(), out.end(), [&](const Ped& a, const Ped& b) { return dist(coords(a), c) < dist(coords(b), c); });
+    std::sort(nearby.begin(), nearby.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    out.reserve(nearby.size());
+    for (const auto& entry : nearby) out.push_back(entry.second);
     return out;
 }
 

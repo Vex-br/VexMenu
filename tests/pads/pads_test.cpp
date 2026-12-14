@@ -20,7 +20,11 @@ std::string fmt(const char* f, ...) { char b[1024]; va_list ap; va_start(ap, f);
 std::wstring dataDir() { return L".\\"; }
 bool Ini::load(const std::wstring&) { return false; }
 int Ini::geti(const std::string&, int def) const { return def; }
+bool Ini::save(const std::wstring&, const char*) const { return true; }  // sdlNoteTick's sdl3_note=1 (0.11.1)
+void Ini::seti(const std::string&, int) {}
+void notify(const char* f, ...) { va_list ap; va_start(ap, f); printf("  notify: "); vprintf(f, ap); printf("\n"); va_end(ap); }
 }
+namespace i18n { std::string tr(std::string_view s) { return std::string(s); } }
 extern "C" void* getGameBase() { return GetModuleHandleW(nullptr); }
 static uint32_t g_vhBlock = 0;  // what was asked of ViceHook
 extern "C" void blockGameInput(uint32_t what) { g_vhBlock |= what; }
@@ -34,7 +38,8 @@ std::string toUtf8(const std::wstring& w) { std::string s; for (wchar_t c : w) s
 }
 namespace instance { bool otherCopyOwns() { return false; } }
 static bool g_inDriverSeat = false;
-namespace game { bool driverSeat() { return g_inDriverSeat; } }
+static int g_seatReads = 0;
+namespace game { bool driverSeat() { ++g_seatReads; return g_inDriverSeat; } }
 
 // ---- a layer's GameInput: IGameInput (slot 2 Release, 4 GetCurrentReading) and a reading (slot 2, 22) ------------
 static int g_releases = 0, g_creates = 0;
@@ -61,8 +66,11 @@ static uint32_t WINAPI fKeyState(void*, uint32_t count, GiKey* out) {
 }
 static void* g_kbVtbl[25];
 static void* g_kbReading[1] = {g_kbVtbl};
+static bool g_hasPadReading = true;
+static int g_padReads = 0;
 static HRESULT WINAPI fCurrent(void*, uint32_t kind, void*, void** out) {
-    *out = kind == 0x40000 ? (void*)g_reading : kind == 0x10 ? (void*)g_kbReading : nullptr;
+    if (kind == 0x40000) ++g_padReads;
+    *out = kind == 0x40000 && g_hasPadReading ? (void*)g_reading : kind == 0x10 ? (void*)g_kbReading : nullptr;
     return *out ? S_OK : E_FAIL;
 }
 static void* g_inputVtbl[8];
@@ -117,6 +125,15 @@ static int live() {
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "live") == 0) return live();
+    {
+        pads::Devices devices(2);
+        devices.back().pending = true;
+        const OVERLAPPED* pendingRead = &devices.back().ov;
+        devices.emplace_back();
+        devices.erase(devices.begin());
+        CHECK(&devices.front().ov == pendingRead && devices.front().pending,
+              "connecting or removing a different pad keeps the pending HID read at the same address");
+    }
     for (auto& v : g_readingVtbl) v = (void*)&fRelease;
     g_readingVtbl[22] = (void*)&fGamepadState;
     for (auto& v : g_inputVtbl) v = (void*)&fRelease;
@@ -168,10 +185,19 @@ int main(int argc, char** argv) {
         pads::driveStep(true, false, t);
         padNow();
         CHECK(padFloat(2) == 0.0f, "on foot: W left alone (the layer's stick)");
+        const int onFootReads = g_seatReads;
+        for (ULONGLONG elapsed : {10ull, 50ull, 150ull, 249ull})
+            pads::driveStep(true, false, t + elapsed);
+        CHECK(g_seatReads == onFootReads, "holding W on foot does not recheck the seat each frame");
         g_inDriverSeat = true;
         pads::driveStep(true, false, t + 300);
         padNow();
         CHECK(padFloat(2) == 1.0f && padFloat(1) == 0.0f, "driver's seat, the layer leaving W out: full throttle added, no brake");
+        const int readsWhileDriving = g_padReads;
+        pads::driveStep(true, true, t + 320);
+        padNow();
+        CHECK(padFloat(1) == 1.0f && padFloat(2) == 1.0f && g_padReads == readsWhileDriving,
+              "a second driving key can take effect immediately without another pad sample");
         pads::driveStep(true, true, t + 420);
         padNow();
         CHECK(padFloat(1) == 1.0f && padFloat(2) == 1.0f, "W and S: throttle and brake");
@@ -190,6 +216,18 @@ int main(int argc, char** argv) {
         pads::driveStep(true, false, t + 800);
         padNow();
         CHECK(padFloat(2) == 1.0f, "a trigger below half with W held: raised to full");
+        g_hasPadReading = false;
+        pads::driveStep(true, false, t + 900);
+        padNow();
+        CHECK(!pads::g_injOn && padFloat(2) < 0.31f, "missing pad sample clears prior throttle immediately");
+        const int missingReads = g_padReads;
+        pads::driveStep(true, false, t + 950);
+        padNow();
+        CHECK(g_padReads == missingReads && !pads::g_injOn, "missing pad sample waits for the next scheduled read");
+        g_hasPadReading = true;
+        pads::driveStep(true, false, t + 1000);
+        padNow();
+        CHECK(g_padReads == missingReads + 1 && padFloat(2) == 1.0f, "assistance resumes at the next scheduled read");
         pads::shutdown();
         padNow();
         CHECK(padFloat(2) > 0.29f && padFloat(2) < 0.31f, "shutdown: the layer's own trigger at once");

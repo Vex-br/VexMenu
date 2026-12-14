@@ -25,6 +25,7 @@ struct Loc {
     float fx = 0, fy = 0, fz = 0;
 };
 std::vector<Loc> g_locs;
+std::string g_indexLanguage;
 std::vector<std::string> g_regions, g_cats;
 std::map<std::string, std::vector<std::string>> g_subs;
 float g_a = 1.f, g_b = 0.f, g_tx = 0.f, g_ty = 0.f;  // map -> game: x' = a x - b y + tx, y' = b x + a y + ty
@@ -45,6 +46,18 @@ std::string displayName(const Loc& l) { return i18n::name("location", l.id, l.na
 Vector3 target(const Loc& l) {
     if (l.fixed) return game::vec(l.fx, l.fy, l.fz);
     return game::vec(g_a * l.x - g_b * l.y + g_tx, g_b * l.x + g_a * l.y + g_ty, l.z);
+}
+
+// Rebuild only after loading data or switching languages, also for Auto Drive.
+void ensureSearchIndex() {
+    if (g_indexLanguage == i18n::language()) return;
+    for (Loc& l : g_locs) {
+        l.key = util::searchKey(l.name + " " + l.area + " " + l.sub + " " + l.cat + " " + l.region + " " +
+            displayName(l) + " " + i18n::name("location", l.area, l.area) + " " +
+            i18n::name("category", l.sub, l.sub) + " " + i18n::name("category", l.cat, l.cat) + " " +
+            i18n::name("category", l.region, l.region));
+    }
+    g_indexLanguage = i18n::language();
 }
 
 // Fit map -> game from the fixed places.
@@ -113,13 +126,13 @@ bool go(int i) {
 std::string describe(const Loc& l) {
     std::string s = l.area.empty() ? i18n::name("category", l.region, l.region) : i18n::name("location", l.area, l.area);
     s += "  |  " + i18n::name("category", l.cat, l.cat);
-    if (l.fixed) s += "  |  Exact spot (checked in game).";
+    if (l.fixed) s += i18n::tr("  |  Exact spot (checked in game).");
     else s += g_calPoints ? util::fmt("  |  Map position, calibrated from %d checked place%s.", g_calPoints, i18n::plural(g_calPoints))
-                          : std::string("  |  Approximate map position: if you land off, go to the right spot and use Fix Last Location.");
-    if (hasFlag(l, "enterable")) s += " Has an interior (you land outside or on the roof until fixed).";
-    if (hasFlag(l, "unconfirmed") || hasFlag(l, "may-not-exist")) s += " Not confirmed by the mappers.";
-    if (hasFlag(l, "closed")) s += " Closed in game.";
-    if (hasFlag(l, "demolished")) s += " Demolished in game.";
+                          : i18n::tr("  |  Approximate map position: if you land off, go to the right spot and use Fix Last Location.");
+    if (hasFlag(l, "enterable")) s += i18n::tr(" Has an interior (you land outside or on the roof until fixed).");
+    if (hasFlag(l, "unconfirmed") || hasFlag(l, "may-not-exist")) s += i18n::tr(" Not confirmed by the mappers.");
+    if (hasFlag(l, "closed")) s += i18n::tr(" Closed in game.");
+    if (hasFlag(l, "demolished")) s += i18n::tr(" Demolished in game.");
     return s;
 }
 
@@ -139,7 +152,7 @@ void searchPrompt() {
 
 void rebuildList(ui::Menu& m) {
     std::vector<int> idx;
-    std::string q = util::lower(g_search);
+    std::string q = util::searchKey(g_search);
     switch (g_kind) {
     case SUB:
         m.title = i18n::name("category", g_sub, g_sub);
@@ -156,8 +169,9 @@ void rebuildList(ui::Menu& m) {
     case SEARCH:
         m.title = i18n::tr("Search Locations");
         m.action("Search...", "Type part of a name, street or area, e.g. \"ocean beach\" or \"gas\".", [] { searchPrompt(); })
-            .val([] { return g_search.empty() ? std::string("(type)") : "\"" + g_search + "\""; });
+            .val([] { return g_search.empty() ? i18n::tr("(type)") : "\"" + g_search + "\""; });
         if (q.empty()) return;
+        ensureSearchIndex();
         for (size_t i = 0; i < g_locs.size(); ++i) if (g_locs[i].key.find(q) != std::string::npos) idx.push_back(int(i));
         if (idx.empty()) { m.info("No matches", "Nothing in locations.txt matches that."); return; }
         break;
@@ -194,6 +208,7 @@ int countIf(const std::function<bool(const Loc&)>& f) {
 }  // namespace
 
 void load() {
+    g_indexLanguage.clear();
     g_locs.clear(); g_regions.clear(); g_cats.clear(); g_subs.clear();
     std::vector<std::string> lines = util::readLines(dataPath());
     for (const std::string& l : addons::dataLines(3)) lines.push_back(l);  // ids "<addon id>:<id>", categories "Addon: Category"
@@ -217,7 +232,6 @@ void load() {
         if (l.region.empty()) l.region = "Other";
         if (l.sub.empty()) l.sub = l.region;
         if (l.cat.empty()) l.cat = "Businesses & Other";
-        l.key = util::lower(l.name + " " + l.area + " " + l.sub + " " + l.cat);
         if (std::find(g_regions.begin(), g_regions.end(), l.region) == g_regions.end()) g_regions.push_back(l.region);
         auto& subs = g_subs[l.region];
         if (std::find(subs.begin(), subs.end(), l.sub) == subs.end()) subs.push_back(l.sub);
@@ -293,7 +307,8 @@ std::string check(const std::string& category, int first, int count) {
 }
 
 std::vector<Place> find(const std::string& query, const Vector3& from, size_t max) {
-    const std::string q = util::lower(util::trim(query));
+    const std::string q = util::searchKey(util::trim(query));
+    if (!q.empty()) ensureSearchIndex();
     std::vector<std::pair<float, size_t>> hits;
     for (size_t i = 0; i < g_locs.size(); ++i) {
         if (!q.empty() && g_locs[i].key.find(q) == std::string::npos) continue;
@@ -357,7 +372,16 @@ int buildMenu() {
             .link("By Category", g_catsMenu, "Hotels, food, shops, gas stations, transport, landmarks and more.")
             .link("Interiors", g_list, "Buildings with an interior. You land at the building (often the roof) until its spot is fixed.",
                   [] { g_kind = INTERIORS; })
-            .val([] { return std::to_string(countIf([](const Loc& l) { return l.flags.find("enterable") != std::string::npos; })); })
+            .val([] {
+                // Worked out once a second, not every frame the row shows (1,400+ places with a string search, 0.11.1).
+                static int n = 0;
+                static double at = -1;
+                if (at < 0 || util::now() - at >= 1.0) {
+                    n = countIf([](const Loc& l) { return l.flags.find("enterable") != std::string::npos; });
+                    at = util::now();
+                }
+                return std::to_string(n);
+            })
             .action("Fix Last Location",
                     "Landed off? Go to the right spot (on foot or in your vehicle), then press this: it becomes that place's exact "
                     "spot, height included, and recalibrates every other place. Saved to locations_fixes.txt.", [] {
@@ -385,7 +409,7 @@ int buildMenu() {
             })
             .info("Accuracy", "Places checked in game (exact) and the calibration's mean error on them. Positions come from the "
                   "GTA VI Landmarks Data (CC BY 4.0) by gtadb.org and contributors.", [] {
-                return g_calPoints ? util::fmt("%d checked, ~%.0f m", g_calPoints, g_calError) : std::string("map positions");
+                return g_calPoints ? util::fmt("%d checked, ~%.0f m", g_calPoints, g_calError) : i18n::tr("map positions");
             })
             .action("Reload Locations", "Re-read locations.txt and locations_fixes.txt.", [] {
                 load();

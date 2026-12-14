@@ -69,16 +69,16 @@ void stop() {
 }
 
 void addItems(ui::Menu& m, int group, const std::string& filter) {
-    const std::string f = util::lower(filter);
+    const std::string f = util::searchKey(filter);
     for (int i = 0; i < kCount; ++i) {
         const AnimEntry& a = kAnims[i];
         if (group >= 0 && a.group != group) continue;
-        if (!f.empty() && util::lower(a.name).find(f) == std::string::npos &&
-            util::lower(kGroups[a.group]).find(f) == std::string::npos)
-            continue;
         const uint32_t h = a.hash;
         const std::string name = i18n::nameHash("animation", a.hash, a.name);
         const std::string group = i18n::name("category", kGroups[a.group], kGroups[a.group]);
+        if (!f.empty() && util::searchKey(name).find(f) == std::string::npos &&
+            util::searchKey(group).find(f) == std::string::npos && util::searchKey(a.name).find(f) == std::string::npos &&
+            util::searchKey(kGroups[a.group]).find(f) == std::string::npos) continue;
         m.action(name, util::fmt("%s. Scenario 0x%08X.", group.c_str(), h), [h, name] { play(h, name); })
             .val([h] { return h == g_last ? i18n::tr("Playing") : std::string(); });
     }
@@ -119,7 +119,7 @@ int buildMenu() {
             for (int i = 0; i < kCount; ++i) n += kAnims[i].group == g;
             if (!n) continue;
             const int gi = g;
-            m.link(kGroups[g], g_groupMenu, util::fmt("%d animations.", n), [gi] { g_group = gi; ui::get(g_groupMenu).filter.clear(); })
+            m.link(i18n::name("category", kGroups[g], kGroups[g]), g_groupMenu, util::fmt("%d animations.", n), [gi] { g_group = gi; ui::get(g_groupMenu).filter.clear(); })
                 .val([n] { return util::fmt("%d", n); });
         }
         m.info("Animations", "Scenario animation sets in the game's data (people and animals).", [] { return util::fmt("%d", kCount); });
@@ -134,7 +134,7 @@ int buildMenu() {
     };
     ui::get(g_searchMenu).rebuild = [](ui::Menu& m) {
         m.action("Search...", "Type part of a name.", [] { search(g_searchMenu); })
-            .val([] { return ui::get(g_searchMenu).filter.empty() ? std::string("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
+            .val([] { return ui::get(g_searchMenu).filter.empty() ? i18n::tr("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
         m.action("Stop Animation", "End the current animation.", [] { stop(); });
         if (ui::get(g_searchMenu).filter.empty()) return;
         addItems(m, -1, m.filter);

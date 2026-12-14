@@ -69,7 +69,11 @@ std::map<std::string, std::string> readLocale(const std::string& file) {
         const size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
         const std::string key = util::trim(line.substr(0, eq));
-        if (key.empty()) continue;
+        if (key.empty() || eq + 1 == line.size() || line.find('\0') != std::string::npos) continue;
+#ifdef _WIN32
+        // Reject a broken entry rather than showing replacement characters in the menu.
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, line.data(), int(line.size()), nullptr, 0)) continue;
+#endif
         out[key] = line.substr(eq + 1);  // Preserve intentional leading spaces in format strings.
     }
     return out;
@@ -82,7 +86,7 @@ std::string lookup(const std::string& key, std::string_view fallback) {
 
 // The printf conversions in a string, found the way tools/validate_locales.py finds them (so "100% is" is prose,
 // not "% i"): %%, then flags -+#0, width, .precision, ll / l / z, and one of diuoxXfFeEgGcs.
-std::vector<std::string> formatSpecs(const std::string& s) {
+std::vector<std::string> formatSpecs(const std::string& s, size_t& unmatched) {
     auto conv = [](char c) { return c != 0 && std::strchr("diuoxXfFeEgGcs", c) != nullptr; };
     auto digit = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; };
     std::vector<std::string> out;
@@ -106,7 +110,7 @@ std::vector<std::string> formatSpecs(const std::string& s) {
         if (k < s.size() && conv(s[k])) {
             out.push_back(s.substr(i, k + 1 - i));
             i = k;
-        }
+        } else ++unmatched;  // prose ("100% is") or an unsupported conversion
     }
     return out;
 }
@@ -132,10 +136,15 @@ bool setLanguage(const std::string& requested) {
         int dropped = 0;
         for (const auto& p : readLocale(selected + ".ini")) {
             // Any text can reach a printf (util::fmt / notify translate their format): check every one with a %.
-            if (p.second.find('%') != std::string::npos) {
-                const auto en = english.find(p.first);
-                const bool ok = !hasPercentN(p.second) &&
-                                (en == english.end() ? formatSpecs(p.second).empty() : formatSpecs(en->second) == formatSpecs(p.second));
+            const auto en = english.find(p.first);
+            if (p.second.find('%') != std::string::npos ||
+                (en != english.end() && en->second.find('%') != std::string::npos)) {
+                // Also catch a translation that dropped every argument or introduced an
+                // unsupported conversion. Prose can spell out an original percent sign.
+                size_t originalExtra = 0, translatedExtra = 0;
+                const auto original = en == english.end() ? std::vector<std::string>{} : formatSpecs(en->second, originalExtra);
+                const auto translated = formatSpecs(p.second, translatedExtra);
+                const bool ok = !hasPercentN(p.second) && original == translated && translatedExtra <= originalExtra;
                 if (!ok) {
                     if (++dropped <= 5) util::log("i18n: %s %s: its format doesn't match the English; English is shown", selected.c_str(), p.first.c_str());
                     continue;

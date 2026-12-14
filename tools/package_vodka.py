@@ -8,11 +8,11 @@ import stat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OFFICIAL_SHA256 = "62445e2197a55662655d963144290cd380a122e01d7e3689a072107523ceb257"
-OFFICIAL_SOURCE = "https://github.com/ACDevkit/Kerosene/releases/tag/v0.11.0-alpha"
-VERSION = "0.11.0"
+OFFICIAL_SHA256 = "8e30717aecf466633bc9ca058170e75a6cb30553d0585643ba00c863b0623d9c"
+OFFICIAL_SOURCE = "https://github.com/ACDevkit/Kerosene/releases/tag/v0.11.1-alpha"
+VERSION = "0.11.4-alpha"
 PRIVATE = {"settings.ini", "outfits.ini", "bodyshape.ini", "state.ini", "bookmarks.txt", "loadouts.txt",
-           "keybinds.ini", "saved_npcs.ini", "saved_looks.ini"}
+           "keybinds.ini", "saved_npcs.ini", "saved_looks.ini", "vehicles_saved.ini", "wear_look.ini"}
 
 def digest(data):
     return sha256(data).hexdigest()
@@ -28,9 +28,9 @@ def checked(path, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("official_zip", type=Path)
-    parser.add_argument("--out-dir", type=Path, help="existing destination under the versions directory")
+    parser.add_argument("--out-dir", type=Path, help="existing destination next to the official archive or in a subfolder")
     args = parser.parse_args()
-    versions = Path(r"C:\Downloads\GTA_6\VexMenu\versoes")
+    versions = args.official_zip.absolute().parent
     checked(versions, versions)
     source = checked(args.official_zip.absolute(), versions)
     if digest(source.read_bytes()) != OFFICIAL_SHA256:
@@ -70,7 +70,7 @@ def main():
 
     data = ROOT / "data"
     shipped = ("locales", "pricedown", "themes", "titles", "xmas")
-    top = {"banner.png", "locations.txt", "peds.txt", "scenarios.txt", "vehicles.txt", "weapons.txt"}
+    top = {"banner.png", "locations.txt", "peds.txt", "scenarios.txt", "vehicles.txt", "weapons.txt", "vehicle_parts.txt", "vehicle_model_parts.txt"}
     for path in sorted(data.rglob("*")):
         checked(path, data)
         if not path.is_file():
@@ -86,12 +86,12 @@ def main():
         files["mods/VexMenu/" + rel.as_posix()] = path.read_bytes()
 
     files["PROVENIENCIA.txt"] = ("\n".join((
-        "VexMenu 0.11.0. Release x64 compilada localmente.",
-        "Base do Kerosene: e185d444912bb926d7f6a9d07d6467403c50535e.",
+        f"VexMenu {VERSION}. Release x64 compilada localmente.",
+        "Base do Kerosene: 9bdbe083cf141b024b1a0d1a8f1f73c627dfc84e.",
         f"Release original: {OFFICIAL_SOURCE}",
         f"SHA-256 ZIP oficial LARP: {OFFICIAL_SHA256}",
         "xinput1_4.dll: bin/xinput1_4.dll no ZIP oficial.",
-        "mods/ViceHook.dll: mods/ViceHook.dll no ZIP oficial (ViceHook 0.3.3).",
+        "mods/ViceHook.dll: mods/ViceHook.dll no ZIP oficial (ViceHook 0.3.4).",
         "O pacote do Vodka usa a SDL3 fornecida pelo próprio Vodka.",
         "",
     ))).encode("utf-8")

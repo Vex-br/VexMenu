@@ -13,7 +13,8 @@ rem each with install.bat (the installer: finds the emulator's folder, copies Ve
 rem its install guide, the changelog and the licences; their SHA-256 is printed (GitHub also lists it
 rem beside each release file). ViceHook is not built here:
 rem put the files you ship at build\ViceHook.dll and build\xinput1_4.dll, or set VICEHOOK_DLL and
-rem VICEHOOK_LOADER to their paths.
+rem VICEHOOK_LOADER to their paths. To include the optional SDL runtime in the LARP zip,
+rem set VEXMENU_SDL_DLL and VEXMENU_SDL_LICENSE to its official x64 DLL and license file.
 setlocal EnableExtensions
 cd /d "%~dp0"
 echo %CMDCMDLINE% | findstr /I /C:"/c " >nul && set "PAUSE_AT_END=1"
@@ -63,6 +64,15 @@ rem The larp package: the same mods, changelog and licences, plus bin\xinput1_4.
 xcopy /e /i /q /y "%STAGE%" "%LSTAGE%" >nul || goto fail
 mkdir "%LSTAGE%\bin" || goto fail
 copy /y "%VICEHOOK_LOADER%" "%LSTAGE%\bin\xinput1_4.dll" >nul || goto fail
+set "SDL_ENTRY="
+if defined VEXMENU_SDL_DLL (
+  if not exist "%VEXMENU_SDL_DLL%" goto fail
+  if not exist "%VEXMENU_SDL_LICENSE%" goto fail
+  mkdir "%LSTAGE%\sdl3" || goto fail
+  copy /y "%VEXMENU_SDL_DLL%" "%LSTAGE%\sdl3\SDL3.dll" >nul || goto fail
+  copy /y "%VEXMENU_SDL_LICENSE%" "%LSTAGE%\licenses\SDL3-LICENSE.txt" >nul || goto fail
+  set "SDL_ENTRY=sdl3"
+)
 copy /y release\INSTALL.txt "%STAGE%\INSTALL.txt" >nul || goto fail
 copy /y release\INSTALL-larp.txt "%LSTAGE%\INSTALL.txt" >nul || goto fail
 rem The installer is the same file in both zips: it sees bin\xinput1_4.dll beside it in the larp zip.
@@ -76,7 +86,7 @@ for %%P in ("%STAGE%\INSTALL.txt" "%LSTAGE%\INSTALL.txt" "%STAGE%\install.bat" "
 rem ---- 4. Zip -----------------------------------------------------------------------------------
 rem Windows 10 and 11 ship tar.exe, which writes a standard zip.
 tar -a -c -f "%~dp0dist\%NAME%.zip" -C "%STAGE%" install.bat INSTALL.txt CHANGELOG.md mods licenses || goto fail
-tar -a -c -f "%~dp0dist\%LNAME%.zip" -C "%LSTAGE%" install.bat INSTALL.txt CHANGELOG.md bin mods licenses || goto fail
+tar -a -c -f "%~dp0dist\%LNAME%.zip" -C "%LSTAGE%" install.bat INSTALL.txt CHANGELOG.md bin mods licenses %SDL_ENTRY% || goto fail
 for %%N in ("%NAME%" "%LNAME%") do (
   powershell -NoProfile -Command "'%%~N.zip  sha256:' + (Get-FileHash -Algorithm SHA256 '%~dp0dist\%%~N.zip').Hash.ToLower()" || goto fail
 )

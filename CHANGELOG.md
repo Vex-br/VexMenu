@@ -1,9 +1,58 @@
 # VexMenu changelog
 
+## 0.11.4-alpha
+
+**Revisão do português brasileiro, das buscas e da estabilidade do menu.**
+
+### Fixed
+
+- **Busca em português.** As pesquisas aceitam termos sem acento e reconhecem nomes traduzidos de locais e animações.
+- **Veículos salvos e oficina.** Evita substituir um veículo salvo por um modelo inválido e corrige conflitos entre trocas rápidas de peças.
+- **Visuais e NPCs.** Cancela trocas pendentes de visual quando o protagonista muda e reduz varreduras desnecessárias.
+
+### Changed
+
+- **Português brasileiro.** Revê textos de controles, trajes, animais e animações e traduz nomes de peças da oficina.
+
+## 0.11.3-alpha
+
+**Oficina de veículos e melhorias de desempenho do Kerosene 0.11.1-alpha.**
+
+- Porta a atualização [Kerosene 0.11.1-alpha](https://github.com/ACDevkit/Kerosene/releases/tag/v0.11.1-alpha), com créditos à ACDevkit e aos colaboradores da release original.
+- Inclui oficina por veículo, rodas e pneus, veículos salvos, força de frenagem e versões no gerador de veículos.
+- Reduz o trabalho em segundo plano de roupas, controles e interface. Inclui o diagnóstico perf_log=1 e os ajustes de tela e captura do ViceHook 0.3.4.
+- Corrige Calor com estrelas ativas, densidade de tráfego e pedestres, exclusão de veículos e reparo automático de torretas.
+- Atualiza os idiomas e mantém os temas e as traduções próprias do VexMenu.
+
 Entries up to 0.10.1-alpha are the upstream Kerosene history. The project was named Vice VI up to 0.4.2-alpha.
 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
+
+## 0.11.2-alpha (2026-12-12)
+
+**Correções locais para controles e verificações de roupas no Vodka.**
+
+Fixed
+
+- **Reconexão de controles.** Mantém o estado das leituras HID pendentes no mesmo endereço ao adicionar ou remover outro controle.
+- **Assistência de direção.** Reconhece a segunda tecla de direção sem aguardar uma nova leitura do controle.
+
+Changed
+
+- **Restauração de roupas.** Reaproveita a leitura das peças equipadas e só consulta o guarda-roupa em segundo plano quando encontra uma peça candidata à restauração.
+
+## 0.11.1-alpha (2026-12-12)
+
+**Build local para testar os engasgos no Vodka.**
+
+Fixed
+
+- **Assistência de direção.** Preserva os intervalos de consulta enquanto W ou S é mantido a pé ou enquanto o controle fica sem leitura.
+
+Changed
+
+- **Diagnóstico de aparência.** Registra verificações lentas da restauração de roupas no log local, com limite de frequência.
 
 ## 0.11.0 (2026-12-12)
 

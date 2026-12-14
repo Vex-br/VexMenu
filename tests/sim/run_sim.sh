@@ -25,6 +25,9 @@ VEXMENU_SIM_ROOT="$PWD/run_jump/" VEXMENU_SIM_JUMP=1 ./sim
 # Auto Drive and the 0.10.3 hotkeys.
 rm -rf run_drive && mkdir -p run_drive/mods/VexMenu && cp -r ../../data/* run_drive/mods/VexMenu/
 VEXMENU_SIM_ROOT="$PWD/run_drive/" VEXMENU_SIM_DRIVE=1 ./sim
+# Delete Current Vehicle keeps trying (0.11.1, #112).
+rm -rf run_delete && mkdir -p run_delete/mods/VexMenu && cp -r ../../data/* run_delete/mods/VexMenu/
+VEXMENU_SIM_ROOT="$PWD/run_delete/" VEXMENU_SIM_DELETE=1 ./sim
 # NEW tags (0.10.3): two sessions.
 rm -rf run_new && mkdir -p run_new/mods/VexMenu && cp -r ../../data/* run_new/mods/VexMenu/
 VEXMENU_SIM_ROOT="$PWD/run_new/" VEXMENU_SIM_NEW=1 ./sim
@@ -43,3 +46,6 @@ VEXMENU_SIM_ROOT="$PWD/run_padkeys/" VEXMENU_SIM_PADKEYS=2 ./sim
 rm -rf run_keybinds && mkdir -p run_keybinds/mods/VexMenu && cp -r ../../data/* run_keybinds/mods/VexMenu/
 VEXMENU_SIM_ROOT="$PWD/run_keybinds/" VEXMENU_SIM_KEYBINDS=1 ./sim
 VEXMENU_SIM_ROOT="$PWD/run_keybinds/" VEXMENU_SIM_KEYBINDS=2 ./sim
+# Mod Shop, Saved Vehicles, Brake Power, versions (0.11.1).
+rm -rf run_shop && mkdir -p run_shop/mods/VexMenu && cp -r ../../data/* run_shop/mods/VexMenu/
+VEXMENU_SIM_ROOT="$PWD/run_shop/" VEXMENU_SIM_SHOP=1 ./sim

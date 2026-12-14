@@ -520,6 +520,78 @@ call :run "%ROOT%\zip-vd" vodka /y
 call :rc 1 "K16 VIctory/darner zip asked for Vodka: stops"
 call :missing "%HOME%\vodka\mods" "K16 nothing installed in Vodka"
 
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+set "VEXMENU_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S7 LarpCity (its own PlayStation reader), no other pad: succeeds"
+call :missing "%HOME%\larpcity\bin\SDL3.dll" "S7 no SDL3.dll put in"
+call :missing "%HOME%\larpcity\VexMenu-backup" "S7 nothing replaced, no backup"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" >nul
+set "VEXMENU_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S8 LarpCity with VexMenu's SDL3.dll from an earlier install: succeeds"
+call :missing "%HOME%\larpcity\bin\SDL3.dll" "S8 VexMenu's SDL3.dll taken out of bin"
+call :backup_has "%HOME%\larpcity" "SDL3.dll" "S8 and kept in the backup"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" >nul
+set "VEXMENU_TEST_OTHER_PADS=1"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S9 LarpCity, VexMenu's SDL3.dll and a pad only SDL reads: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" "S9 SDL3.dll kept for that pad"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+set "VEXMENU_TEST_OTHER_PADS=1"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S10 LarpCity without SDL3.dll and a pad only SDL reads: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" "S10 SDL3.dll put in for that pad"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+> "%HOME%\larpcity\bin\SDL3.dll" echo the layer's own SDL3
+set "VEXMENU_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S11 LarpCity with an SDL3.dll of its own (not VexMenu's): succeeds"
+call :has "%HOME%\larpcity\bin\SDL3.dll" "the layer's own SDL3" "S11 the layer's own SDL3.dll never touched"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" >nul
+> "%HOME%\larpcity\bin\SDL3.keep" echo.
+set "VEXMENU_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S12 LarpCity, VexMenu's SDL3.dll and SDL3.keep: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" "S12 SDL3.keep keeps it"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_vodka "%HOME%\vodka"
+>> "%HOME%\vodka\vodka.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\vodka\SDL3.dll" >nul
+set "VEXMENU_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\vodka" /y
+call :rc 0 "S13 Vodka (its own PlayStation reader) with VexMenu's SDL3.dll: succeeds"
+call :missing "%HOME%\vodka\SDL3.dll" "S13 VexMenu's SDL3.dll taken out beside vodka.exe"
+set "VEXMENU_TEST_OTHER_PADS="
+
 rem ====================================== done =======================================
 set "VEXMENU_LARP_SEARCH="
 echo.
@@ -534,6 +606,7 @@ exit /b 1
 rem ===================================== helpers =====================================
 :reset
 set "VEXMENU_LARP_SEARCH=%ROOT%\nowhere"
+set "VEXMENU_TEST_OTHER_PADS="
 if exist "%ROOT%" rd /s /q "%ROOT%"
 mkdir "%ROOT%\local" "%ROOT%\home\Desktop" "%ROOT%\home\Downloads" "%ROOT%\home\Documents"
 set "LOCAL=%ROOT%\local"
@@ -553,7 +626,8 @@ exit /b 0
 
 :zip_larp
 call :zip_vd "%~1"
-mkdir "%~1\bin" 2>nul
+mkdir "%~1\bin" "%~1\sdl3" 2>nul
+> "%~1\sdl3\SDL3.dll" echo VexMenu SDL3
 > "%~1\bin\xinput1_4.dll" echo ViceHook loader NEW
 exit /b 0
 
