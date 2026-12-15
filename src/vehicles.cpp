@@ -743,6 +743,16 @@ void captureCurrent() {
     });
 }
 
+std::string previewClass(const std::string& category) {
+    if (category == "Motorcycles & Bicycles") return "class_bike";
+    if (category == "Aircraft" || category == "Planes" || category == "Helicopters") return "class_plane";
+    if (category == "Boats") return "class_boat";
+    if (category == "Industrial & Utility" || category == "Trailers & Trains")
+        return "class_truck";
+    if (category == "SUVs & Pickups" || category == "Off-Road" || category == "Vans & Buses") return "class_suv";
+    return "class_car";
+}
+
 void addModelItems(ui::Menu& menu, const std::vector<int>& idx, const std::string& filter) {
     auto& all = models::list(models::VEHICLES);
     std::string f = util::searchKey(filter);
@@ -771,6 +781,10 @@ void addModelItems(ui::Menu& menu, const std::vector<int>& idx, const std::strin
                 ui::push(g_versionsMenu);
             }, "Versions");
         if (m.state < 0) menu.na();
+        if (m.name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos) {
+            menu.items.back().previewImage = "vehicle_previews/" + m.name + ".png";
+            menu.items.back().previewFallback = "vehicle_previews/" + previewClass(m.category) + ".png";
+        }
     }
 }
 

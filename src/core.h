@@ -218,6 +218,7 @@ struct Item {
     std::string rightHint;               // what it does, for the footer ("Save Here")
     bool wrap = true;                    // List: past the last option back to the first (noWrap(): stops at the ends)
     std::function<void()> enter;         // List: on select (Enter / A), as opposed to fn after each change (Gamen0ut, #55)
+    std::string previewImage, previewFallback;
     std::string key;                     // the row's name in settings.ini (Remember Options): its English label (saveAs())
     bool remember = true;                // Remember Options keeps this row's value between sessions (noSave(): it doesn't)
     bool quiet = false;                  // Remember Options sets the value back without running fn (quietRestore())
@@ -270,6 +271,7 @@ void open();
 void close();
 bool isOpen();
 void refresh();  // re-run the current menu's rebuild()
+void addQuickPages(Menu& home);
 int menuCount();          // every page created so far (ids 0 .. menuCount() - 1)
 // NEW tags (0.11.0): what you've seen, kept in settings.ini as "<version>:<ids>" (a new version starts with none seen).
 std::string seenNewList();

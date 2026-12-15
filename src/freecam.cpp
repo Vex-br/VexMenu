@@ -16,6 +16,10 @@ namespace freecam {
 namespace {
 enum Mode { OFF, SCRIPTCAM, NOCLIP };
 Mode g_mode = OFF;
+int g_wardrobeCam = -1;
+Ped g_wardrobePed{};
+bool g_previewAttempted = false;
+double g_nextPreviewFrame = 0.0, g_verifyPreview = 0.0;
 bool g_wantOn = false, g_ghost = false, g_verified = false;
 int g_cam = -1;
 size_t g_candidate = 0;
@@ -179,6 +183,62 @@ void move(float dt) {
 }  // namespace
 
 bool active() { return g_mode != OFF; }
+
+void stopWardrobePreview() {
+    if (g_wardrobeCam >= 0 && CAM::DOES_CAM_EXIST(g_wardrobeCam)) {
+        // Only give back the view if it still belongs to this camera.
+        if (CAM::IS_CAM_RENDERING(g_wardrobeCam)) CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+        CAM::SET_CAM_ACTIVE(g_wardrobeCam, FALSE);
+        CAM::DESTROY_CAM(g_wardrobeCam, FALSE);
+    }
+    g_wardrobeCam = -1;
+    g_wardrobePed = {};
+    g_previewAttempted = false;
+    g_nextPreviewFrame = g_verifyPreview = 0.0;
+}
+
+void wardrobePreview(Ped ped) {
+    if (!ped.valid()) { stopWardrobePreview(); return; }
+    if (g_wantOn || active() || noclip::active() || jobs::busy() ||
+        CAM::IS_SCREEN_FADED_OUT() || CAM::IS_SCREEN_FADING_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) {
+        stopWardrobePreview();
+        return;
+    }
+    if (ped != g_wardrobePed) { stopWardrobePreview(); g_wardrobePed = ped; }
+    const double now = util::now();
+    if (now < g_nextPreviewFrame) return;
+    g_nextPreviewFrame = now + 0.05;
+    if (g_verifyPreview > 0.0 && now >= g_verifyPreview) {
+        g_verifyPreview = 0;
+        if (!CAM::IS_CAM_RENDERING(g_wardrobeCam)) {
+            stopWardrobePreview();
+            g_wardrobePed = ped;
+            g_previewAttempted = true;
+            return;
+        }
+    }
+    const bool creating = g_wardrobeCam < 0;
+    if (creating) {
+        if (g_previewAttempted || !CAM::IS_GAMEPLAY_CAM_RENDERING()) return;
+        g_previewAttempted = true;
+        if (getGameVersion() != VEXMENU_GAME_BUILD || !game::nativeOk(0x15B993B9A8320786ull) ||
+            !game::nativeOk(0xE3C5BF3D6B74C6CBull)) return;
+        g_wardrobeCam = CAM::CREATE_CAMERA(util::joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
+        if (g_wardrobeCam < 0) return;
+        CAM::SET_CAM_FOV(g_wardrobeCam, 42.f);
+    }
+    if (!CAM::DOES_CAM_EXIST(g_wardrobeCam)) { g_wardrobeCam = -1; return; }
+    const Vector3 position = game::coords(ped), forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(ped);
+    CAM::SET_CAM_COORD(g_wardrobeCam, game::vec(position.x + 2.8f * forward.x, position.y + 2.8f * forward.y,
+                                               position.z + 0.54f), FALSE);
+    CAM::POINT_CAM_AT_COORD(g_wardrobeCam, game::vec(position.x, position.y, position.z + 0.12f));
+    if (creating) {
+        g_verifyPreview = now + 0.35;
+        CAM::SET_CAM_ACTIVE(g_wardrobeCam, TRUE);
+        CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+    }
+}
+
 bool ghostOn() { return g_ghost; }
 bool position(Vector3* out) {
     if (g_mode == OFF) return false;

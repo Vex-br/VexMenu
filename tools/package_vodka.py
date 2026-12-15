@@ -10,8 +10,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 OFFICIAL_SHA256 = "8e30717aecf466633bc9ca058170e75a6cb30553d0585643ba00c863b0623d9c"
 OFFICIAL_SOURCE = "https://github.com/ACDevkit/Kerosene/releases/tag/v0.11.1-alpha"
-VERSION = "0.11.4-alpha"
-PRIVATE = {"settings.ini", "outfits.ini", "bodyshape.ini", "state.ini", "bookmarks.txt", "loadouts.txt",
+VERSION = "0.12.0-alpha"
+PRIVATE = {"settings.ini", "favorites.txt", "outfits.ini", "bodyshape.ini", "state.ini", "bookmarks.txt", "loadouts.txt",
            "keybinds.ini", "saved_npcs.ini", "saved_looks.ini", "vehicles_saved.ini", "wear_look.ini"}
 
 def digest(data):
@@ -69,7 +69,7 @@ def main():
             files[destination] = upstream.read(in_zip)
 
     data = ROOT / "data"
-    shipped = ("locales", "pricedown", "themes", "titles", "xmas")
+    shipped = ("locales", "pricedown", "themes", "titles", "xmas", "vehicle_previews")
     top = {"banner.png", "locations.txt", "peds.txt", "scenarios.txt", "vehicles.txt", "weapons.txt", "vehicle_parts.txt", "vehicle_model_parts.txt"}
     for path in sorted(data.rglob("*")):
         checked(path, data)

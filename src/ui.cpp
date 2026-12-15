@@ -11,6 +11,9 @@
 #include <cstring>
 #include <iterator>
 #include <sstream>
+#include <iomanip>
+#include <set>
+#include <tuple>
 
 #include <deque>
 #include <fstream>
@@ -130,14 +133,20 @@ bool parseColor(std::string v, uint32_t* out) {
     *out = uint32_t(c[0]) << 24 | uint32_t(c[1]) << 16 | uint32_t(c[2]) << 8 | uint32_t(c[3]);
     return true;
 }
-float pngAspect(const std::wstring& path) {
+float pngAspect(const std::wstring& path, uint32_t* width = nullptr, uint32_t* height = nullptr) {
     unsigned char h[24] = {};
     FILE* f = _wfopen(path.c_str(), L"rb");
     if (!f) return 0.f;
-    fread(h, 1, sizeof(h), f);
+    const size_t read = fread(h, 1, sizeof(h), f);
     fclose(f);
-    auto be = [&](int o) { return float(uint32_t(h[o]) << 24 | uint32_t(h[o + 1]) << 16 | uint32_t(h[o + 2]) << 8 | h[o + 3]); };
-    return be(20) > 0.f ? be(16) / be(20) : 0.f;
+    constexpr unsigned char signature[] = {137, 80, 78, 71, 13, 10, 26, 10};
+    if (read != sizeof(h) || std::memcmp(h, signature, sizeof(signature)) != 0 ||
+        std::memcmp(h + 12, "IHDR", 4) != 0) return 0.f;
+    auto be = [&](int o) { return uint32_t(h[o]) << 24 | uint32_t(h[o + 1]) << 16 | uint32_t(h[o + 2]) << 8 | h[o + 3]; };
+    const uint32_t w = be(16), heightPx = be(20);
+    if (width) *width = w;
+    if (height) *height = heightPx;
+    return heightPx > 0 ? float(w) / float(heightPx) : 0.f;
 }
 int themeImage(const util::Ini& ini, const char* key, float* aspect = nullptr) {
     std::string v = util::trim(ini.get(key));
@@ -613,6 +622,184 @@ static void runRebuild(int id) {
 }
 void rebuildMenu(int id) { if (id >= 0 && id < menuCount()) runRebuild(id); }
 
+namespace {
+struct MenuShortcut {
+    std::string page, title, row;
+
+    bool operator==(const MenuShortcut& other) const {
+        return std::tie(page, title, row) == std::tie(other.page, other.title, other.row);
+    }
+};
+
+constexpr size_t kFavoriteLimit = 80;
+int g_searchPage = -1, g_favoritesPage = -1;
+std::vector<MenuShortcut> g_favorites;
+std::string g_menuQuery;
+bool g_favoritesLoaded = false;
+
+std::wstring favoritesPath() { return util::dataDir() + L"favorites.txt"; }
+
+void loadFavorites() {
+    if (g_favoritesLoaded) return;
+    g_favoritesLoaded = true;
+    for (const auto& line : util::readLines(favoritesPath())) {
+        if (g_favorites.size() == kFavoriteLimit) break;
+        MenuShortcut entry;
+        std::istringstream input(line);
+        if (input >> std::quoted(entry.page) >> std::quoted(entry.title) >> std::quoted(entry.row) &&
+            !entry.page.empty() && !entry.row.empty() &&
+            std::find(g_favorites.begin(), g_favorites.end(), entry) == g_favorites.end())
+            g_favorites.push_back(std::move(entry));
+    }
+}
+
+bool saveFavorites(const std::vector<MenuShortcut>& entries) {
+    std::ostringstream output;
+    for (const auto& entry : entries)
+        output << std::quoted(entry.page) << ' ' << std::quoted(entry.title) << ' ' << std::quoted(entry.row) << '\n';
+    if (util::writeFile(favoritesPath(), output.str())) return true;
+    util::notify("Couldn't save favorites");
+    return false;
+}
+
+MenuShortcut shortcut(int id, const Item& item) {
+    return {pageName(id), get(id).title, item.key};
+}
+
+bool eligible(int id, const Item& item) {
+    return id != g_searchPage && id != g_favoritesPage && item.type != Type::Info && item.badge != Badge::NA &&
+           !item.key.empty() && item.target != g_searchPage && item.target != g_favoritesPage;
+}
+
+int shortcutRow(int page, const MenuShortcut& entry) {
+    const auto& items = get(page).items;
+    int row = -1;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (!eligible(page, items[i]) || items[i].key != entry.row) continue;
+        if (row >= 0) return -1;
+        row = int(i);
+    }
+    return row;
+}
+
+void selectShortcut(const MenuShortcut& entry) {
+    int page = -1;
+    for (int id = 0; id < menuCount(); ++id) {
+        if (pageName(id) != entry.page || get(id).title != entry.title || shortcutRow(id, entry) < 0) continue;
+        if (page >= 0) { util::notify("Open the original page first"); return; }
+        page = id;
+    }
+    if (page < 0) {
+        for (int id = 0; id < menuCount(); ++id) {
+            if (pageName(id) != entry.page || get(id).title != entry.title || !get(id).rebuild) continue;
+            runRebuild(id);
+            if (get(id).title != entry.title || shortcutRow(id, entry) < 0) continue;
+            if (page >= 0) { util::notify("Open the original page first"); return; }
+            page = id;
+        }
+    }
+    if (page < 0) { util::notify("Open the original page first"); return; }
+    const bool pushed = currentMenu() != page;
+    if (pushed) push(page);
+    const int row = shortcutRow(page, entry);
+    if (row < 0 || get(page).title != entry.title) {
+        if (pushed) pop();
+        util::notify("Open the original page first");
+        return;
+    }
+    g_nav.back().sel = row;
+    g_snap = true;
+}
+
+void toggleFavorite() {
+    if (g_nav.empty()) return;
+    loadFavorites();
+    const Frame& frame = g_nav.back();
+    const auto& items = get(frame.menu).items;
+    if (frame.sel < 0 || size_t(frame.sel) >= items.size() || !eligible(frame.menu, items[frame.sel])) return;
+    const MenuShortcut entry = shortcut(frame.menu, items[frame.sel]);
+    if (shortcutRow(frame.menu, entry) < 0) return;
+    auto next = g_favorites;
+    auto it = std::find(next.begin(), next.end(), entry);
+    const bool adding = it == next.end();
+    if (adding && next.size() >= kFavoriteLimit) { util::notify("Favorites list is full"); return; }
+    if (adding) next.push_back(entry);
+    else next.erase(it);
+    if (!saveFavorites(next)) return;
+    g_favorites = std::move(next);
+    util::notify(adding ? "Added to favorites" : "Removed from favorites");
+}
+
+// Only read existing rows. Building all pages here would run their game-dependent callbacks.
+void buildGlobalResults(Menu& menu) {
+    menu.action("Search menu...", "Search options by name or page in Portuguese.", [] {
+        textInput(i18n::tr("Search menu:"), g_menuQuery, [](const std::string& query) {
+            g_menuQuery = util::trim(query);
+            refresh();
+        });
+    });
+    if (g_menuQuery.empty()) return;
+    std::istringstream input(util::searchKey(g_menuQuery));
+    std::vector<std::string> words;
+    for (std::string word; input >> word;) words.push_back(word);
+    // These landing pages have context-independent links. Vehicle parts and other live pages
+    // are indexed only after normal navigation has built them.
+    for (int id = 0; id < menuCount(); ++id) {
+        const auto& page = get(id);
+        if (!page.items.empty() || !page.rebuild) continue;
+        const std::string name = pageName(id);
+        if (name == "world" || name == "time_weather" || name == "main_menu") runRebuild(id);
+    }
+    std::set<std::tuple<std::string, std::string, std::string>> seen;
+    for (int id = 0; id < menuCount(); ++id) {
+        const auto& page = get(id);
+        const std::string title = i18n::tr(page.title);
+        for (const Item& item : page.items) {
+            if (!eligible(id, item)) continue;
+            const std::string label = i18n::tr(item.key);
+            const std::string haystack = util::searchKey(title + " " + label + " " + item.key);
+            if (!std::all_of(words.begin(), words.end(), [&](const auto& word) {
+                if (haystack.find(word) != std::string::npos) return true;
+                if (word == "carro") return haystack.find("veiculo") != std::string::npos;
+                if (word == "traje") return haystack.find("roupa") != std::string::npos;
+                return false;
+            })) continue;
+            const auto entry = shortcut(id, item);
+            if (!seen.emplace(entry.page, entry.title, entry.row).second) continue;
+            menu.action(title + " > " + label, item.desc, [entry] { selectShortcut(entry); });
+            if (menu.items.size() == 101) return;
+        }
+    }
+    if (menu.items.size() == 1) menu.info("No menu options found", "Some lists are searchable only after opening their page.");
+}
+}  // namespace
+
+void addQuickPages(Menu& home) {
+    if (g_searchPage < 0) {
+        g_searchPage = create("Global Search", "quick_search");
+        g_favoritesPage = create("Favorites", "quick_favorites");
+        get(g_searchPage).rebuild = buildGlobalResults;
+        get(g_favoritesPage).rebuild = [](Menu& menu) {
+            loadFavorites();
+            if (g_favorites.empty()) menu.info("No favorites yet", "Press Tab over an option to add it to favorites.");
+            for (const auto& entry : g_favorites) {
+                menu.action(i18n::tr(entry.title) + " > " + i18n::tr(entry.row), "Select to open the original option.", [entry] {
+                    selectShortcut(entry);
+                }).right([entry] {
+                    auto next = g_favorites;
+                    next.erase(std::remove(next.begin(), next.end(), entry), next.end());
+                    if (saveFavorites(next)) {
+                        g_favorites = std::move(next);
+                        refresh();
+                    }
+                }, "Remove favorite");
+            }
+        };
+    }
+    home.link("Global Search", g_searchPage, "Search menu options with Ctrl+F.");
+    home.link("Favorites", g_favoritesPage, "Press Tab over an option to add it to favorites.");
+}
+
 void push(int id) {
     if (id < 0 || id >= int(g_menus.size())) return;
     if (thisVersion(g_menus[size_t(id)].newIn)) seeNew(pageId(id));  // a new page, opened: its NEW tag has done its job
@@ -647,6 +834,7 @@ std::function<void(int, int)> g_pick;  // pickRow (Key Bindings): the next Enter
 }  // namespace
 void close() {
     g_open = false;
+    freecam::stopWardrobePreview();
     g_blockLinger = true;
     if (g_pick) {
         g_pick = nullptr;
@@ -1866,6 +2054,17 @@ void navigate() {
     Frame& f = g_nav.back();
     std::vector<Item>& items = get(f.menu).items;
     const int n = int(items.size());
+    if (n > 0 && !g_capturing) {
+        const bool up = keyPressed(VK_PRIOR), down = keyPressed(VK_NEXT);
+        if (up || down) {
+            if (up) pads::blockKey(VK_PRIOR);
+            if (down) pads::blockKey(VK_NEXT);
+            f.sel = std::clamp(f.sel + (down ? 10 : 0) - (up ? 10 : 0), 0, n - 1);
+            clampScroll(f, n);
+            g_snap = true;
+            return;
+        }
+    }
     if (n > 0) {
         if (g_btn[B_UP].fired) {
             if (f.sel > 0) f.sel--;
@@ -2326,6 +2525,56 @@ void drawMenu() {
     Frame& f = g_nav.back();
     Menu& m = get(f.menu);
     const int n = int(m.items.size());
+    if (g_open && f.sel >= 0 && f.sel < n) {
+        const Item& item = m.items[size_t(f.sel)];
+        const float gap = 0.012f, cardWidth = std::min(w, 0.22f);
+        const float cardX = x + w + gap + cardWidth <= 0.99f ? x + w + gap : x - gap - cardWidth;
+        if (!item.previewImage.empty() && cardX >= 0.01f) {
+            struct Preview { int texture = -1; float aspect = 1.f; };
+            static std::map<std::string, Preview> previews, classes;
+            static uint64_t previewBytes = 0;
+            static std::string hovered;
+            static double hoverStart = 0.0;
+            const double now = util::now();
+            if (hovered != item.previewImage) {
+                hovered = item.previewImage;
+                hoverStart = now;
+            }
+            auto texture = [](auto& cache, const std::string& relative, bool budgeted, bool ready) {
+                auto it = cache.find(relative);
+                if (it != cache.end()) return it->second;
+                if (!ready || relative.empty() || cache.size() >= 1024) return Preview{};
+                uint32_t width = 0, height = 0;
+                const float aspect = pngAspect(util::dataDir() + util::toWide(relative), &width, &height);
+                const uint64_t bytes = uint64_t(width) * height * 4;
+                // ViceHook retains textures for the session. Keep a budget and skip reads while scrolling.
+                constexpr uint64_t budget = 96ull * 1024 * 1024;
+                Preview result;
+                if (aspect > 0.f && width <= 2048 && height <= 2048 && (!budgeted || previewBytes + bytes <= budget)) {
+                    result = {loadTexture(relative), aspect};
+                    if (budgeted && result.texture >= 0) previewBytes += bytes;
+                }
+                cache.emplace(relative, result);
+                return result;
+            };
+            Preview preview = texture(previews, hovered, true, now - hoverStart >= 0.18);
+            const bool illustrated = preview.texture < 0;
+            if (illustrated) preview = texture(classes, item.previewFallback, false, true);
+            if (preview.texture >= 0) {
+                const float pixelRatio = PY(100.f) / PX(100.f);
+                const float imageHeight = std::min(0.50f, cardWidth * pixelRatio / preview.aspect);
+                const float imageWidth = imageHeight * preview.aspect / pixelRatio;
+                const float cardHeight = imageHeight;
+                const float cardY = std::min(y, 0.96f - cardHeight - 0.035f);
+                rect(cardX, cardY, cardWidth, cardHeight + 0.035f, WithA(th::BannerBottom, uint32_t(g_alpha * 238.f)));
+                drawImage(preview.texture, cardX + (cardWidth - imageWidth) / 2.f, cardY, imageWidth, imageHeight, g_alpha);
+                const char* caption = illustrated ? "Vehicle class illustration" :
+                    item.previewFallback.empty() ? "Weapon preview" : "Vehicle preview";
+                text(i18n::tr(caption),
+                     cardX + cardWidth / 2.f, cardY + cardHeight + 0.017f, th::TextSmall, WithA(th::Text, uint32_t(g_alpha * 255.f)), 1);
+            }
+        }
+    }
 
     // 1. Banner
     const float menuTop = y;
@@ -2543,7 +2792,7 @@ void drawMenu() {
         if (!g_look.compact) hgrad(x, y + fh * 2.f + PY(2), w, PY(2), acc, acc2);
         float r1 = y + PY(2) + fh * 0.5f, r2 = r1 + fh;
         if (!g_usingPad) {
-            footerCell(i18n::tr("Up/Down: Navigate").c_str(), x, w * 0.5f, r1, true);
+            footerCell(i18n::tr(n > 10 ? "PgUp/PgDn: ±10" : "Up/Down: Navigate").c_str(), x, w * 0.5f, r1, true);
             footerCell((alternate ? i18n::tr("Right") + ": " + i18n::tr(rightHint) : i18n::tr(page ? "Left/Right: Page" : "Left/Right: Adjust")).c_str(),
                        x + w * 0.5f, w * 0.5f, r1, adj || page || alternate);
             footerCell(i18n::tr(g_pick ? "Enter: Bind This Row" : "Enter: Select").c_str(), x, w / 3.f, r2, true);
@@ -2655,7 +2904,18 @@ void tick(double now, float dt) {
         pads::block(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);  // typing: every key
     } else {
         if (g_btn[B_TOGGLE].pressed) { if (g_open) close(); else open(); }
-        else if (g_open) navigate();
+        else if (g_open && !g_pick && !g_capturing && g_searchPage >= 0 &&
+                 keyPressed('F') && (g_pressMods['F'] & kModCtrl)) {
+            pads::blockKey('F');
+            if (currentMenu() != g_searchPage) push(g_searchPage);
+            textInput(i18n::tr("Search menu:"), g_menuQuery, [](const std::string& query) {
+                g_menuQuery = util::trim(query);
+                refresh();
+            });
+        } else if (g_open && !g_pick && !g_capturing && keyPressed(VK_TAB)) {
+            pads::blockKey(VK_TAB);
+            toggleFavorite();
+        } else if (g_open) navigate();
         newTick(now);
         // Every key while a hotkey is being set, and (0.11.0) while the Esc that cleared one is held and half a second
         // after: Esc is the game's pause menu.

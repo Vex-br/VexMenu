@@ -3,10 +3,10 @@
 
 #define VEXMENU_NAME           "VexMenu"
 #define VEXMENU_VERSION_MAJOR  0
-#define VEXMENU_VERSION_MINOR  11
-#define VEXMENU_VERSION_PATCH  4
+#define VEXMENU_VERSION_MINOR  12
+#define VEXMENU_VERSION_PATCH  0
 #define VEXMENU_VERSION_TAG    "alpha"          // "alpha", "beta", "rc1", "" for a release
-#define VEXMENU_VERSION_STRING "0.11.4-alpha"
+#define VEXMENU_VERSION_STRING "0.12.0-alpha"
 
 // The one game build every address-free native id in this plugin was checked against.
 #define VEXMENU_GAME_BUILD     1794606036u      // Xbox Series 1.0.2.1 (game_scarlett_master.exe PE timestamp)

@@ -115,6 +115,7 @@ void buildMenus() {
                 "Settings > Hotkeys.")
         .noSave();  // always starts off, so a fresh game never hides the menu's notifications
     ui::get(home).rebuild = [=](ui::Menu& m) {
+        ui::addQuickPages(m);
         m.link("Player", playerM, "God mode, health and abilities, the wanted level and heat, movement (noclip, run speed, super "
                "jump), your clothes, becoming anyone, animations, first person, cash, Jason and Lucia.")
             .link("Weapons", weaponsM, "Every weapon by name, loadouts, infinite ammo, explosive rounds and gun modes.")

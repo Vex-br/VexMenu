@@ -417,6 +417,8 @@ namespace weather   { void addItems(int menu); bool apply(int i); bool applyName
                       void backToNormal(); void reset(); void tick(double now); }
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); }
 namespace freecam {
+void wardrobePreview(Ped ped);
+void stopWardrobePreview();
 int buildMenu();
 void tick(double now, float dt);
 void drawHud();

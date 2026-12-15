@@ -1,5 +1,18 @@
 # VexMenu changelog
 
+## 0.12.0-alpha
+
+**Busca, favoritos e prévias em português brasileiro.**
+
+### Added
+
+- **Busca global.** Localize opções por nome e página, com ou sem acentos.
+- **Favoritos.** Use Tab para guardar atalhos para as opções do menu.
+- **Prévias de veículos e armas.** O ZIP do Vodka reúne 283 modelos de veículos e 162 entradas de armas com imagem.
+- **Paginação.** Use Page Up e Page Down para saltar 10 itens no menu.
+- **Câmera do guarda-roupa.** Veja o personagem de frente ao personalizar a roupa.
+- **Placas.** Acesse opções de texto e estilo disponibilizadas pela oficina.
+
 ## 0.11.4-alpha
 
 **Revisão do português brasileiro, das buscas e da estabilidade do menu.**

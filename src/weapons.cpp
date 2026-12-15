@@ -784,6 +784,7 @@ int buildMenu() {
                     else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
                 });
             });
+            m.items.back().previewImage = util::fmt("weapon_previews/%08X.png", h);
         }
     };
 

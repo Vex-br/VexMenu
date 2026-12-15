@@ -2858,6 +2858,8 @@ void liveTick(double now) {
 }
 }  // namespace
 
+static bool g_wardrobePreview = true;
+
 int buildMenu() {
     int id = ui::create("Wardrobe", "wardrobe");
     int clothing = ui::create("Clothing", "wardrobe_clothing");
@@ -2871,6 +2873,7 @@ int buildMenu() {
     const int shape = bodyshape::buildMenu();  // 0.10.0: Jason's and Lucia's body, face, fit and bounce
 
     ui::get(id).rebuild = [clothing, body, shape](ui::Menu& m) {
+        m.toggle("Wardrobe Camera", &g_wardrobePreview, "Show your character from the front in the wardrobe.");
         // A model you became in Model Changer has no wardrobe: the same page, on its live look (0.10.0).
         const Ped me = game::me();
         if (game::exists(me) && game::basePed() != me) {  // you became another ped (Model Changer)
@@ -3111,6 +3114,12 @@ int buildMenu() {
 // Stay Undressed: UI fiber, no waiting. A look is a few pointer reads under SEH; a removal is only made when clothes are
 // really on the character, and never while a wardrobe job is running.
 void tick(double now) {
+    const std::string page = ui::isOpen() && g_wardrobePreview ? ui::pageName(ui::currentMenu()) : "";
+    const bool inWardrobe = page == "wardrobe" || page == "wardrobe_clothing" || page == "wardrobe_body" ||
+                           page == "wardrobe_category" || page == "wardrobe_wearing" || page == "wardrobe_outfits" ||
+                           (page.rfind("wardrobe_live_", 0) == 0 && g_liveMode != Live::Npc);
+    const Ped ped = inWardrobe && !game::vehicle().valid() ? game::me() : Ped{};
+    freecam::wardrobePreview(ped);
     liveTick(now);
     if (!g_keep || now < g_keepNext) return;
     g_keepNext = now + kKeepEvery;
