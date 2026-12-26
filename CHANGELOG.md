@@ -1,5 +1,22 @@
 # VexMenu changelog
 
+## 0.15.0-alpha
+
+**Atualização da base do Kerosene e revisão em português brasileiro.**
+
+### Novidades
+
+- **Abrir interiores trancados (experimental).** Em Mundo, tenta abrir uma porta com dobradiças a até 4 m. Não carrega interiores ausentes. Evite usar durante missões.
+- **Editor de cenário e recuperação de personagem.** Integra Spooner, treino dos protagonistas, restauração de emergência e melhorias no guarda-roupa.
+- **Rádio Vex e dirigibilidade.** Integra rádio com arquivos locais do jogador, ajustes por modelo, placa de texto livre no gerador e remoção de sirene.
+- **Capturas e complementos.** Integra captura de tela, extensões da API de complementos e a base do ViceHook 0.33.0.
+- **Acessibilidade do menu.** Mantém o PT-BR, Ctrl+F, Tab, os saltos de dez linhas e as prévias locais na interface atualizada.
+
+### Correções
+
+- **VexMenu.** Revisão de 1.016 entradas em PT-BR, correção dos serviços e caminhos da oficina e validações adicionais em prévias, veículos e texturas.
+- **Correções do Kerosene.** Inclui as correções de nível de procurado, roupas, equipamentos salvos, câmeras e controles da versão 0.15.0-alpha.
+
 ## 0.12.0-alpha
 
 **Busca, favoritos e prévias em português brasileiro.**

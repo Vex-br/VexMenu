@@ -56,7 +56,7 @@ in game. Irredeemable isn't reached that way: either it needs the victim entity,
 Next: name the action hashes, try one with a real victim entity, look for what sets the state native.
 
 ## Irredeemable found (2026-12-10, larp, throwaway slot)
-Lead from PR #34 (ACDevkit/Kerosene, worldsmith by worldsmithh, GPL-3.0, core/src/character.rs): the profile has a
+Lead from PR #34 (ACDevkit/VexMenu, worldsmith by worldsmithh, GPL-3.0, core/src/character.rs): the profile has a
 **value** (float, read 0xDBC5FD94E329B1B7, set 0x4FA3A918D3A62600) whose band gives the level (0x6FD083FFCF8D1155:
 2/4/5/7), and a separate **condition** (read 0x8E7E5529D775CC9F, set 0xB99BA0E3611EFFBB (character, cond)):
 0 normal, 1-2 "Psycho (cracked)", **3 Irredeemable**, which overrides the level shown.

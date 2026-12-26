@@ -32,6 +32,9 @@
 //   IGameInputReading   slot 2 Release, 22 GetGamepadState(GameInputGamepadState*) -> bool
 //   GameInputGamepadState.buttons (first field): A 0x4, B 0x8, d-pad up 0x40, down 0x80, left 0x100, right 0x200
 // settings.ini: pad_game_filter=0 turns the GameInput filter off (ViceHook's own XInput and SDL blocking stay).
+// settings.ini: pad_input=0 leaves the pads to the game altogether: VexMenu reads none (no reader thread, no XInput,
+// nothing from ViceHook), so no pad button opens or moves the menu or fires a combo, and nothing here or in ViceHook
+// keeps a pad button, stick or trigger from the game. The menu and every hotkey are the keyboard's.
 #include "vexmenu.h"
 
 #if defined(_WIN32)
@@ -50,7 +53,6 @@ extern "C" {
 #include <cstddef>
 #include <cstring>
 #include <cwctype>
-#include <list>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -221,6 +223,7 @@ struct Latest {
 std::mutex g_mutex;               // guards g_latest and g_logs
 std::vector<Latest> g_latest;     // one entry per open pad
 std::vector<std::string> g_logs;  // lines for VexMenu's log, written on the script thread (pads::tick)
+std::vector<std::pair<Kind, DWORD>> g_openPads;  // guarded by g_mutex: the open pads' kinds and report sizes (hidRules)
 
 // Each pad's line once per game session (the reader thread starts again after every pause, load or hot reload).
 std::vector<std::wstring> g_said;  // guarded by g_mutex
@@ -265,8 +268,6 @@ struct Dev {
     Kind kind = kOther;
     int id = 0;
 };
-// Pending Windows reads refer to Dev::ov. Inserting or erasing another device must keep that address stable.
-using Devices = std::list<Dev>;
 int g_nextId = 1;                      // reader thread only
 std::atomic<ULONGLONG> g_wanted{0};    // the last time VexMenu asked for pads
 std::atomic<bool> g_running{false};
@@ -303,7 +304,7 @@ std::vector<std::wstring> g_lastPaths;  // every HID device the last look found,
 
 // Pads present now that devs doesn't have open yet. True when the set of HID devices changed since the last look (one
 // plugged in or out): the reader then asks XInput again too.
-bool scan(Devices& devs) {
+bool scan(std::vector<Dev>& devs) {
     GUID hid;
     HidD_GetHidGuid(&hid);
     HDEVINFO set = SetupDiGetClassDevsW(&hid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
@@ -367,10 +368,6 @@ bool scan(Devices& devs) {
         }
         d.buf.assign(caps.InputReportByteLength ? caps.InputReportByteLength : 128, 0);
         d.ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        if (!d.ev) {
-            CloseHandle(d.h);
-            continue;
-        }
         const bool bt = icontains(path, L"00001124-0000-1000-8000-00805f9b34fb") || icontains(path, L"bthledevice");
         if (firstTime(L"o" + path))
             logLater(util::fmt("pads: %s (%s) read for the menu by VexMenu itself (HID, read only)", kindName(kind),
@@ -390,7 +387,7 @@ void xinputLook(ULONGLONG now);
 ULONGLONG g_xinputNext = 0;  // when the reader asks XInput again (xinputLook); 0: at its next pass
 
 void threadBody() {
-    Devices devs;
+    std::vector<Dev> devs;
     ULONGLONG nextScan = 0;
     while (!g_stop.load()) {
         const ULONGLONG now = GetTickCount64();
@@ -442,8 +439,13 @@ void threadBody() {
             if (ok) publish(d.id, d.kind, s);
         }
         // Drop pads that went away (found again at the next look if they come back).
-        devs.remove_if([](const Dev& d) { return d.h == INVALID_HANDLE_VALUE; });
-        g_open.store(int(devs.size()));
+        for (size_t i = devs.size(); i-- > 0;)
+            if (devs[i].h == INVALID_HANDLE_VALUE) devs.erase(devs.begin() + long(i));
+        if (g_open.exchange(int(devs.size())) != int(devs.size()) || !devs.empty()) {
+            std::lock_guard<std::mutex> lk(g_mutex);  // kept as it was once the thread ends: the layer still has the pads
+            g_openPads.clear();
+            for (const Dev& d : devs) g_openPads.emplace_back(d.kind, DWORD(d.buf.size()));
+        }
         xinputLook(now);
         emuWrite(now);
     }
@@ -506,17 +508,69 @@ void ensureThread() {
 // The stub that takes IGameInputReading::GetGamepadState's place (x64, assembled and checked; see the top). With its
 // data block d: call d->orig(self, out); if it returned true and out isn't null: t = GetTickCount64(); if t < d->until,
 // out->buttons &= d->keep (the menu's buttons); if t < d->injUntil, out->leftTrigger = max(it, d->injLT) and
-// out->rightTrigger = max(it, d->injRT) (W and S in the driver's seat, below); return what the original returned.
-// The three zeroed imm64 fields take d's address. (A stub of 0.10.2's first builds, without the triggers, is left in
-// place after a hot reload and called by the new one.)
+// out->rightTrigger = max(it, d->injRT) (W and S in the driver's seat, below); 0.12.0: if t < d->zeroUntil, both
+// triggers and the left stick read 0, and if t < d->zeroRUntil the right stick does (the camera modes: keepCameraPad);
+// 0.13.0: then out->buttons &= d->gkeep, and if t < d->orUntil, out->buttons |= d->orBits (the pad combo guard:
+// a combo's buttons are kept from the game and handed to it once they turn out not to be the combo; guardPad below);
+// 0.13.1 (#258): both only while t < d->gUntil, a time VexMenu renews every frame, as it does the others. 0.13.0 kept
+// the guard on with no end: once the game's pause menu (or its map, settings or photo mode) stopped VexMenu's
+// frames, the guarded buttons (RB and d-pad Left by default; B with LB + B) never reached the game again until it
+// was closed, and with them whatever the layer's stand-in pad makes of the keyboard (larp's mnk.rs).
+// Return what the original returned. Source (GNU as, intel syntax; checked by tests\pads\stub_exec_test.c;
+// 0.13.0's lines marked +, 0.13.1's *):
+//   push rsi / push rbx / sub rsp,28h / mov rsi,rdx / mov r10,d / call [r10] / mov ebx,eax / test bl,bl / je next
+//   (+ to the je below, ZF still set) / next: test rsi,rsi / * je near done (0F 84 rel32: done is past a short jump
+//   from here) / mov r10,d / call [r10+10h] / mov r10,d / cmp rax,[r10+8] / jae guard / mov r11d,[r10+18h] /
+//   and [rsi],r11d /
+//   * guard: cmp rax,[r10+50h] / jae inj /
+//   + mov r11d,[r10+40h] / and [rsi],r11d / cmp rax,[r10+48h] / jae inj / mov r11d,[r10+44h] / or [rsi],r11d /
+//   inj: cmp rax,[r10+20h] / jae zero / movss xmm0,[rsi+4] / maxss xmm0,[r10+28h] / movss [rsi+4],xmm0 /
+//   movss xmm0,[rsi+8] / maxss xmm0,[r10+2Ch] / movss [rsi+8],xmm0 / zero: cmp rax,[r10+30h] / jae zeroR / xor r11d,r11d /
+//   mov [rsi+4],r11 / mov [rsi+0Ch],r11 / zeroR: cmp rax,[r10+38h] / jae done / xor r11d,r11d / mov [rsi+14h],r11 /
+//   done: mov eax,ebx / add rsp,28h / pop rbx / pop rsi / ret
+// The three zeroed imm64 fields take d's address (kStubImm). (A stub of 0.10.2's first builds, without the triggers,
+// is left in place after a hot reload and called by the new one.)
 const unsigned char kStub[] = {
+    0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD6, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41,
+    0xFF, 0x12, 0x89, 0xC3, 0x84, 0xDB, 0x74, 0x03, 0x48, 0x85, 0xF6, 0x0F, 0x84, 0x83, 0x00, 0x00, 0x00, 0x49, 0xBA, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0xFF, 0x52, 0x10, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x3B, 0x42, 0x08, 0x73, 0x07, 0x45, 0x8B, 0x5A, 0x18, 0x44, 0x21, 0x1E, 0x49, 0x3B, 0x42, 0x50, 0x73, 0x14,
+    0x45, 0x8B, 0x5A, 0x40, 0x44, 0x21, 0x1E, 0x49, 0x3B, 0x42, 0x48, 0x73, 0x07, 0x45, 0x8B, 0x5A, 0x44, 0x44, 0x09, 0x1E,
+    0x49, 0x3B, 0x42, 0x20, 0x73, 0x20, 0xF3, 0x0F, 0x10, 0x46, 0x04, 0xF3, 0x41, 0x0F, 0x5F, 0x42, 0x28, 0xF3, 0x0F, 0x11,
+    0x46, 0x04, 0xF3, 0x0F, 0x10, 0x46, 0x08, 0xF3, 0x41, 0x0F, 0x5F, 0x42, 0x2C, 0xF3, 0x0F, 0x11, 0x46, 0x08, 0x49, 0x3B,
+    0x42, 0x30, 0x73, 0x0B, 0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E, 0x04, 0x4C, 0x89, 0x5E, 0x0C, 0x49, 0x3B, 0x42, 0x38, 0x73,
+    0x07, 0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E, 0x14, 0x89, 0xD8, 0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5E, 0xC3};
+// 0.13.0's (a guard with no end, #258): told apart after a hot reload, and replaced (hookReadingTable).
+const unsigned char kStubV3[] = {
+    0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD6, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41,
+    0xFF, 0x12, 0x89, 0xC3, 0x84, 0xDB, 0x74, 0x03, 0x48, 0x85, 0xF6, 0x74, 0x7D, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x41, 0xFF, 0x52, 0x10, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x3B, 0x42,
+    0x08, 0x73, 0x07, 0x45, 0x8B, 0x5A, 0x18, 0x44, 0x21, 0x1E, 0x45, 0x8B, 0x5A, 0x40, 0x44, 0x21, 0x1E, 0x49, 0x3B, 0x42,
+    0x48, 0x73, 0x07, 0x45, 0x8B, 0x5A, 0x44, 0x44, 0x09, 0x1E, 0x49, 0x3B, 0x42, 0x20, 0x73, 0x20, 0xF3, 0x0F, 0x10, 0x46,
+    0x04, 0xF3, 0x41, 0x0F, 0x5F, 0x42, 0x28, 0xF3, 0x0F, 0x11, 0x46, 0x04, 0xF3, 0x0F, 0x10, 0x46, 0x08, 0xF3, 0x41, 0x0F,
+    0x5F, 0x42, 0x2C, 0xF3, 0x0F, 0x11, 0x46, 0x08, 0x49, 0x3B, 0x42, 0x30, 0x73, 0x0B, 0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E,
+    0x04, 0x4C, 0x89, 0x5E, 0x0C, 0x49, 0x3B, 0x42, 0x38, 0x73, 0x07, 0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E, 0x14, 0x89, 0xD8,
+    0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5E, 0xC3};
+// 0.12.0 to 0.12.x (no chord guard): told apart after a hot reload, and replaced (hookReadingTable).
+const unsigned char kStubV2[] = {
+    0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD6, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41,
+    0xFF, 0x12, 0x89, 0xC3, 0x84, 0xDB, 0x74, 0x6E, 0x48, 0x85, 0xF6, 0x74, 0x69, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x41, 0xFF, 0x52, 0x10, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x3B, 0x42,
+    0x08, 0x73, 0x07, 0x45, 0x8B, 0x5A, 0x18, 0x44, 0x21, 0x1E, 0x49, 0x3B, 0x42, 0x20, 0x73, 0x20, 0xF3, 0x0F, 0x10, 0x46,
+    0x04, 0xF3, 0x41, 0x0F, 0x5F, 0x42, 0x28, 0xF3, 0x0F, 0x11, 0x46, 0x04, 0xF3, 0x0F, 0x10, 0x46, 0x08, 0xF3, 0x41, 0x0F,
+    0x5F, 0x42, 0x2C, 0xF3, 0x0F, 0x11, 0x46, 0x08, 0x49, 0x3B, 0x42, 0x30, 0x73, 0x0B, 0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E,
+    0x04, 0x4C, 0x89, 0x5E, 0x0C, 0x49, 0x3B, 0x42, 0x38, 0x73, 0x07, 0x45, 0x31, 0xDB, 0x4C, 0x89, 0x5E, 0x14, 0x89, 0xD8,
+    0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5E, 0xC3};
+// 0.11.1 and earlier (no zeroing): told apart after a hot reload from an older copy, and replaced (hookReadingTable).
+const unsigned char kStubV1[] = {
     0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD6, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41,
     0xFF, 0x12, 0x89, 0xC3, 0x84, 0xDB, 0x74, 0x50, 0x48, 0x85, 0xF6, 0x74, 0x4B, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x41, 0xFF, 0x52, 0x10, 0x49, 0xBA, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x3B, 0x42,
     0x08, 0x73, 0x07, 0x45, 0x8B, 0x5A, 0x18, 0x44, 0x21, 0x1E, 0x49, 0x3B, 0x42, 0x20, 0x73, 0x20, 0xF3, 0x0F, 0x10, 0x46,
     0x04, 0xF3, 0x41, 0x0F, 0x5F, 0x42, 0x28, 0xF3, 0x0F, 0x11, 0x46, 0x04, 0xF3, 0x0F, 0x10, 0x46, 0x08, 0xF3, 0x41, 0x0F,
     0x5F, 0x42, 0x2C, 0xF3, 0x0F, 0x11, 0x46, 0x08, 0x89, 0xD8, 0x48, 0x83, 0xC4, 0x28, 0x5B, 0x5E, 0xC3};
-const size_t kStubImm[3] = {11, 35, 49};
+const size_t kStubImm[3] = {11, 39, 53};     // kStub's (0.13.1)
+const size_t kStubOldImm[3] = {11, 35, 49};  // kStubV1, kStubV2, kStubV3's
 struct StubData {
     void* orig;                 // +0  the reading's own GetGamepadState
     volatile ULONGLONG until;   // +8  hide the buttons while GetTickCount64() is below this
@@ -526,10 +580,25 @@ struct StubData {
     volatile ULONGLONG injUntil;  // +32 add the triggers below while GetTickCount64() is below this
     volatile float injLT;       // +40 the least left trigger the game gets (brake / reverse)
     volatile float injRT;       // +44 the least right trigger (throttle)
+    volatile ULONGLONG zeroUntil;   // +48 0.12.0: the triggers and the left stick read 0 while below this
+    volatile ULONGLONG zeroRUntil;  // +56 0.12.0: the right stick too
+    volatile uint32_t gkeep;        // +64 0.13.0: the buttons the game gets at all (the combo guard; ~0 none kept)
+    volatile uint32_t orBits;       // +68 0.13.0: buttons handed to the game ...
+    volatile ULONGLONG orUntil;     // +72 ... while GetTickCount64() is below this
+    volatile ULONGLONG gUntil;      // +80 0.13.1: gkeep and orBits apply only while GetTickCount64() is below this (#258)
 };
 static_assert(offsetof(StubData, until) == 8 && offsetof(StubData, now) == 16 && offsetof(StubData, keep) == 24 &&
-                  offsetof(StubData, injUntil) == 32 && offsetof(StubData, injLT) == 40 && offsetof(StubData, injRT) == 44,
+                  offsetof(StubData, injUntil) == 32 && offsetof(StubData, injLT) == 40 && offsetof(StubData, injRT) == 44 &&
+                  offsetof(StubData, zeroUntil) == 48 && offsetof(StubData, zeroRUntil) == 56 && offsetof(StubData, gkeep) == 64 &&
+                  offsetof(StubData, orBits) == 68 && offsetof(StubData, orUntil) == 72 && offsetof(StubData, gUntil) == 80,
               "the stub reads these offsets");
+constexpr size_t kStubV1DataSize = 48;  // an older copy's data block ends before zeroUntil
+constexpr size_t kStubV2DataSize = 64;  // 0.12.x's ends before gkeep
+constexpr size_t kStubV3DataSize = 80;  // 0.13.0's ends before gUntil
+// 0.13.1 (#258): the combo guard holds this long past VexMenu's last frame. Longer than any frame of play, so a stutter
+// doesn't let a combo's first button through; short enough that a button pressed in the game's pause menu (which
+// stops VexMenu's frames) reaches it.
+constexpr ULONGLONG kGuardLapseMs = 250;
 constexpr uint32_t kMagic = 0x4E53524B;  // "KRSN"
 constexpr uint32_t kGiNav = 0x4 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200;  // A, B, d-pad
 constexpr uint32_t kKindKeyboard = 0x10, kKindGamepad = 0x40000;
@@ -541,6 +610,7 @@ bool g_filterEnabled = true;     // settings.ini pad_game_filter
 bool g_emuEnabled = true;        // settings.ini pad_emulation
 bool g_keysEnabled = true;       // settings.ini menu_keys_only
 bool g_driveEnabled = true;      // settings.ini keyboard_driving
+bool g_padInput = true;          // settings.ini pad_input
 void* g_giInput = nullptr;       // the layer's IGameInput, created once through the game's import and kept
 bool g_giUnreachable = false;    // no GameInputCreate to be had (said in the log)
 bool g_giPadDone = false;        // the gamepad reading's table has the pad filter (or it can't: said in the log)
@@ -549,6 +619,12 @@ ULONGLONG g_giNext = 0;
 char g_giWhy[256] = "";
 bool g_padSeen = false;
 ULONGLONG g_lastKeep = 0;        // the last frame keepFromGame was asked for (the menu is open)
+// 0.12.0: the camera modes (Spooner Mode, the Detached Freecam, Ghost Observer, Noclip) keep the whole pad from the game
+// (keepCameraPad): every button, the triggers and the left stick (and the right stick), so a frozen character doesn't
+// walk on the spot. The emulated Xbox pad is written on the reader thread, hence the atomics.
+ULONGLONG g_camKeepAt = 0;                      // the last frame keepCameraPad was asked for (script thread)
+std::atomic<ULONGLONG> g_camEmuUntil{0};        // the emulated pad's buttons, triggers and left stick read 0 until then
+std::atomic<bool> g_camEmuRight{false};         // ... and its right stick
 
 bool readable(const void* p, size_t n) {
     MEMORY_BASIC_INFORMATION mbi{};
@@ -575,6 +651,28 @@ void* stubDataOf(const void* code, const unsigned char* tmpl, size_t size, const
 StubData* stubAt(void* code) {
     auto* d = static_cast<StubData*>(stubDataOf(code, kStub, sizeof(kStub), kStubImm, 3));
     return d && readable(d, sizeof(StubData)) && d->magic == kMagic ? d : nullptr;
+}
+// An older copy's stub (0.11.1 and earlier, before a hot reload into this one): what it calls, else null. Only the
+// fields it has are read (its data block is shorter).
+void* stubV1Orig(void* code) {
+    auto* d = static_cast<StubData*>(stubDataOf(code, kStubV1, sizeof(kStubV1), kStubOldImm, 3));
+    return d && readable(d, kStubV1DataSize) && d->magic == kMagic ? d->orig : nullptr;
+}
+void* stubV2Orig(void* code) {  // 0.12.x's stub (no combo guard)
+    auto* d = static_cast<StubData*>(stubDataOf(code, kStubV2, sizeof(kStubV2), kStubOldImm, 3));
+    return d && readable(d, kStubV2DataSize) && d->magic == kMagic ? d->orig : nullptr;
+}
+void* stubV3Orig(void* code) {  // 0.13.0's stub (a combo guard with no end, #258)
+    auto* d = static_cast<StubData*>(stubDataOf(code, kStubV3, sizeof(kStubV3), kStubOldImm, 3));
+    return d && readable(d, kStubV3DataSize) && d->magic == kMagic ? d->orig : nullptr;
+}
+// The layer's own function under any stub of VexMenu's.
+void* layerFn(void* fn) {
+    if (StubData* d = stubAt(fn)) return d->orig;
+    if (void* o = stubV1Orig(fn)) return o;
+    if (void* o = stubV2Orig(fn)) return o;
+    if (void* o = stubV3Orig(fn)) return o;
+    return fn;
 }
 
 // Code from a template with its imm64 fields set to `data`, in executable memory of its own, never freed (the layer
@@ -605,6 +703,11 @@ StubData* makeStub(void* orig, void** codeOut) {
     d->magic = kMagic;
     d->injUntil = 0;
     d->injLT = d->injRT = 0.0f;
+    d->zeroUntil = d->zeroRUntil = 0;
+    d->gkeep = ~0u;
+    d->orBits = 0;
+    d->orUntil = 0;
+    d->gUntil = 0;
     void* code = d->now ? makeCode(kStub, sizeof(kStub), kStubImm, 3, d) : nullptr;
     if (!code) {
         VirtualFree(d, 0, MEM_RELEASE);
@@ -632,7 +735,7 @@ void useStub(StubData* d) {
 // Up to 0.10.1 the open menu kept the whole keyboard from the game (ViceHook's blockGameInput hides every key from
 // GetAsyncKeyState): you couldn't walk or drive with WASD while it was open. As in the VISE port (VexMenu-VISE
 // src/vise/vise_input.cpp, plan step 5, tested on every layer it scanned): with the menu open only the keys the menu
-// uses are kept from the game (arrows, numpad 0 2 4 5 6 8, Enter, Backspace and the menu key); typing in a text box,
+// uses are kept from the game (arrows, numpad 0 2 4 5 6 8, Enter, Backspace, -, / and = and the menu key); typing in a text box,
 // setting a hotkey, freecam and noclip still keep every key. Every way a layer reads the keyboard is covered:
 //   GetAsyncKeyState, GetKeyState   (larp and its forks poll every key with GetAsyncKeyState)  a blocked key reads 0
 //   GetKeyboardState                a blocked key isn't held (its toggle bit stays)
@@ -786,10 +889,13 @@ bool hookReadingKeys(void** vtbl) {
 void addMenuKeys(BYTE* bits) {
     static const int kKeys[] = {VK_UP,      VK_DOWN,    VK_LEFT,    VK_RIGHT,   VK_RETURN,  VK_BACK,
                                 VK_NUMPAD0, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD8,
-                                VK_OEM_MINUS};  // - : Back too (0.11.0)
+                                VK_OEM_MINUS,   // - : Back too (0.11.0)
+                                VK_OEM_2,    VK_DIVIDE,  VK_OEM_PLUS, VK_ADD};  // / Search All, = Favorites (0.13.0)
     for (int vk : kKeys) bits[vk >> 3] |= BYTE(1 << (vk & 7));
-    const int menu = ui::hotkey(ui::Hotkey::Menu);
-    if (menu > 0 && menu < 256) bits[menu >> 3] |= BYTE(1 << (menu & 7));
+    for (ui::Hotkey h : {ui::Hotkey::Menu, ui::Hotkey::FavoriteRow}) {  // and Add / Remove Favorite's key, wherever it is
+        const int k = ui::hotkey(h);
+        if (k > 0 && k < 256) bits[k >> 3] |= BYTE(1 << (k & 7));
+    }
 }
 void addAllKeys(BYTE* bits) {
     for (int vk = 0x08; vk < 0xFF; ++vk) bits[vk >> 3] |= BYTE(1 << (vk & 7));
@@ -820,8 +926,19 @@ bool hookReadingTable(void** vtbl) {
     if (!vtbl || !readable(vtbl + kSlotGamepadState, sizeof(void*))) return false;
     void* cur = vtbl[kSlotGamepadState];
     if (StubData* d = stubAt(cur)) {
+        d->gUntil = 0;   // an earlier copy's guard (a hot reload): nothing kept until this one guards
+        d->gkeep = ~0u;
+        d->orUntil = 0;
         useStub(d);
         return true;
+    }
+    // 0.12.0: an older copy's stub (a hot reload from 0.11.1 or earlier) can't zero the sticks: a new one takes its
+    // place, calling what it called (the old one stays in memory, unused).
+    if (void* o = stubV1Orig(cur)) cur = o;
+    else if (void* o2 = stubV2Orig(cur)) cur = o2;  // 0.13.0: 0.12.x's can't guard a combo: replaced the same way
+    else if (void* o3 = stubV3Orig(cur)) {           // 0.13.1: 0.13.0's guard never lapses (#258): replaced too,
+        static_cast<StubData*>(stubDataOf(cur, kStubV3, sizeof(kStubV3), kStubOldImm, 3))->gkeep = ~0u;  // let go first
+        cur = o3;
     }
     if (!readable(cur, 1)) return false;
     void* code = nullptr;
@@ -951,8 +1068,7 @@ bool giLayerPad(uint32_t state[7]) {
     void* reading = nullptr;
     if (FAILED(reinterpret_cast<GiCurrentFn>(ivt[4])(g_giInput, kKindGamepad, nullptr, &reading)) || !reading) return false;
     void** rvt = *static_cast<void***>(reading);
-    void* fn = rvt[kSlotGamepadState];
-    if (StubData* d = stubAt(fn)) fn = d->orig;
+    void* fn = layerFn(rvt[kSlotGamepadState]);
     const bool ok = reinterpret_cast<GiPadFn>(fn)(reading, state);
     reinterpret_cast<GiReleaseFn>(rvt[2])(reading);
     if (!ok) std::memset(state, 0, 7 * sizeof(uint32_t));
@@ -988,15 +1104,25 @@ void readSettings() {
     g_emuForce.store(emulation == 2);
     g_keysEnabled = ini.geti("menu_keys_only", 1) != 0;
     g_driveEnabled = ini.geti("keyboard_driving", 1) != 0;
+    g_padInput = ini.geti("pad_input", 1) != 0;
+    if (!g_padInput) {
+        // 0.14.5 (#341, its CodeRabbit review): and no Xbox pad emulation, as with pad_emulation=0. It needs the HID
+        // reader, and its check keeps buttons from the game with the menu open; a pad the layer doesn't read itself
+        // needs DS4Windows or Steam Input.
+        g_emuEnabled = false;
+        util::log("pads: pad_input=0: no pad opens or moves the menu or fires a hotkey, and none of its buttons is kept "
+                  "from the game; the menu and every hotkey are keyboard only. No Xbox pad emulation either: a pad the "
+                  "layer doesn't read itself needs DS4Windows or Steam Input");
+    }
     if (!g_driveEnabled)
         util::log("keyboard: keyboard_driving=0: W and S aren't added as the throttle and brake when the layer leaves them out");
     if (!g_keysEnabled)
         util::log("keyboard: menu_keys_only=0: the whole keyboard is kept from the game while the menu is open (as before 0.10.2)");
     if (!g_filterEnabled)
         util::log("pads: pad_game_filter=0: the game's GameInput isn't filtered (ViceHook still blocks XInput and SDL)");
-    if (!g_emuEnabled)
+    if (emulation == 0)  // 0.14.5 (#341): pad_input=0 says its own
         util::log("pads: pad_emulation=0: a pad the layer doesn't read isn't shown to it as an Xbox pad");
-    if (g_emuForce.load())
+    if (g_emuForce.load() && g_padInput)
         util::log("pads: pad_emulation=2: a pad is shown to the layer as an Xbox pad even when the layer's program says it "
                   "reads that kind of pad itself (for a layer whose own reader is switched off in a way VexMenu can't see)");
 }
@@ -1293,6 +1419,259 @@ int patchLayerGuarded(int* xi, int* keys) { __try { return patchLayer(xi, keys) 
 int patchLayerGuarded(int* xi, int* keys) { return patchLayer(xi, keys) ? 1 : 0; }
 #endif
 
+// ---- darner's own pad reader (0.15.0) ------------------------------------------------------------------------------
+// darner 2026.12.24 (its native engine) answers the game's pad code itself: the game no longer asks GameInput
+// (GameInputCreate fails), so the filter above has nowhere to sit and the d-pad worked the game's phone while it moved
+// the menu. darner reads PlayStation and Switch pads with ReadFile on a handle of its own, and Windows gives every
+// handle its own copy of each report. So there, and only there (the layer is darner AND the game's GameInput can't be
+// had), three imports of the file that reads the pads get a stub: ReadFile, GetOverlappedResult and GetOverlappedResultEx.
+// That file is darner_native.dll beside the game's darner.exe (checked in 2026.12.24.04), not darner.exe itself; it's
+// found by what it imports (these and hid.dll's), so a new name or everything in one file works too. While the menu
+// is open a pad's report leaves them with the d-pad, A and B let go; VexMenu's and ViceHook's own copies stay whole.
+// Everything else darner reads goes through untouched: only a read of exactly a connected pad's report size, with that
+// pad's report number in front, is ever changed. darner's PlayStation reader calls through the imports for every report;
+// its reader for other pads keeps ReadFile's address from when the pad came, so a Switch Pro pad there before VexMenu
+// isn't filtered (both read in 2026.12.24.04's darner_native.dll). Xbox pads come through XInput, which ViceHook blocks as before.
+// Like the other stubs: memory of their own, never freed, no pointer into VexMenu.asi, and they let go by themselves
+// 0.4 s after VexMenu's last frame with the menu open. Source: tests\pads\hid_stub.c.
+const unsigned char kHidRead[] = {
+    0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x41, 0x54, 0x41, 0x55,
+    0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x33, 0xF6, 0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x48, 0x89, 0x44, 0x24, 0x30, 0x45, 0x8B, 0xE0, 0x4C, 0x8B, 0x5C, 0x24, 0x30, 0x4D, 0x8B, 0xF1, 0x4C, 0x8B, 0xFA, 0x48,
+    0x8B, 0xE9, 0x44, 0x8D, 0x46, 0x10, 0x44, 0x8D, 0x6E, 0x01, 0x49, 0x8B, 0x5B, 0x08, 0x4C, 0x8D, 0x53, 0x18, 0x41, 0x8A,
+    0x42, 0x04, 0x84, 0xC0, 0x74, 0x0A, 0x41, 0x8B, 0x02, 0x41, 0x3B, 0xC4, 0x41, 0x0F, 0x44, 0xF5, 0x49, 0x83, 0xC2, 0x0C,
+    0x4D, 0x2B, 0xC5, 0x75, 0xE5, 0x48, 0x8B, 0xBC, 0x24, 0x90, 0x00, 0x00, 0x00, 0x48, 0x85, 0xFF, 0x74, 0x63, 0x33, 0xC9,
+    0x48, 0x8D, 0x93, 0xD8, 0x00, 0x00, 0x00, 0x44, 0x8D, 0x41, 0x08, 0x48, 0x8B, 0x02, 0x48, 0x3B, 0xC7, 0x75, 0x0C, 0x48,
+    0xC7, 0x84, 0x19, 0xD8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x48, 0x83, 0xC1, 0x18, 0x48, 0x83, 0xC2, 0x18, 0x4D,
+    0x2B, 0xC5, 0x75, 0xDF, 0x85, 0xF6, 0x74, 0x31, 0x33, 0xC9, 0x48, 0x63, 0xC1, 0x48, 0x8D, 0x14, 0x40, 0x33, 0xC0, 0xF0,
+    0x48, 0x0F, 0xB1, 0xBC, 0xD3, 0xD8, 0x00, 0x00, 0x00, 0x74, 0x0A, 0x41, 0x03, 0xCD, 0x83, 0xF9, 0x08, 0x7C, 0xE3, 0xEB,
+    0x10, 0x4C, 0x89, 0xBC, 0xD3, 0xE0, 0x00, 0x00, 0x00, 0x44, 0x89, 0xA4, 0xD3, 0xE8, 0x00, 0x00, 0x00, 0x45, 0x8B, 0xC4,
+    0x48, 0x89, 0x7C, 0x24, 0x20, 0x49, 0x8B, 0xD7, 0x48, 0x8B, 0xCD, 0x41, 0xFF, 0x13, 0x8B, 0xE8, 0x85, 0xC0, 0x0F, 0x84,
+    0xB6, 0x00, 0x00, 0x00, 0x85, 0xF6, 0x0F, 0x84, 0xAE, 0x00, 0x00, 0x00, 0x48, 0x85, 0xFF, 0x0F, 0x85, 0xA5, 0x00, 0x00,
+    0x00, 0x4D, 0x85, 0xF6, 0x0F, 0x84, 0x9C, 0x00, 0x00, 0x00, 0x41, 0x8B, 0x3E, 0x83, 0xFF, 0x03, 0x0F, 0x82, 0x90, 0x00,
+    0x00, 0x00, 0xFF, 0x13, 0x48, 0x8B, 0x4B, 0x08, 0x48, 0x3B, 0xC1, 0x0F, 0x83, 0x81, 0x00, 0x00, 0x00, 0x33, 0xD2, 0x4C,
+    0x8D, 0x43, 0x1D, 0x41, 0x8A, 0x40, 0xFF, 0x84, 0xC0, 0x74, 0x23, 0x41, 0x8B, 0x40, 0xFB, 0x41, 0x3B, 0xC4, 0x75, 0x1A,
+    0x41, 0x8A, 0x00, 0x41, 0x3A, 0x07, 0x75, 0x12, 0x41, 0x0F, 0xB6, 0x40, 0x01, 0x3B, 0xC7, 0x73, 0x09, 0x41, 0x0F, 0xB6,
+    0x40, 0x04, 0x3B, 0xC7, 0x72, 0x0F, 0x49, 0x03, 0xD5, 0x49, 0x83, 0xC0, 0x0C, 0x48, 0x83, 0xFA, 0x10, 0x7C, 0xC8, 0xEB,
+    0x41, 0x41, 0x0F, 0xB6, 0x48, 0x01, 0x41, 0x8A, 0x40, 0x02, 0x41, 0x8A, 0x50, 0x03, 0x42, 0x22, 0x04, 0x39, 0x0A, 0xD0,
+    0x41, 0x0F, 0xB6, 0x40, 0x01, 0x42, 0x88, 0x14, 0x38, 0x41, 0x0F, 0xB6, 0x48, 0x04, 0x41, 0x8A, 0x40, 0x05, 0x41, 0x8A,
+    0x50, 0x06, 0x42, 0x22, 0x04, 0x39, 0x0A, 0xD0, 0x41, 0x0F, 0xB6, 0x40, 0x04, 0x42, 0x88, 0x14, 0x38, 0x8B, 0x43, 0x14,
+    0x41, 0x03, 0xC5, 0x89, 0x43, 0x14, 0x4C, 0x8D, 0x5C, 0x24, 0x40, 0x8B, 0xC5, 0x49, 0x8B, 0x5B, 0x30, 0x49, 0x8B, 0x6B,
+    0x38, 0x49, 0x8B, 0x73, 0x40, 0x49, 0x8B, 0xE3, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5F, 0xC3};
+const unsigned char kHidDone[] = {
+    0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x56, 0x57, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x30, 0x48, 0xB8,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0x8B, 0xF8, 0x48, 0x89, 0x44, 0x24, 0x58, 0x48, 0x8B, 0xF2, 0x4C,
+    0x8B, 0x54, 0x24, 0x58, 0x8B, 0x44, 0x24, 0x70, 0x89, 0x44, 0x24, 0x20, 0x49, 0x8B, 0x5A, 0x08, 0x41, 0xFF, 0x12, 0x8B,
+    0xE8, 0x48, 0x85, 0xF6, 0x0F, 0x84, 0x1B, 0x01, 0x00, 0x00, 0x45, 0x33, 0xC9, 0x48, 0x8D, 0x93, 0xD8, 0x00, 0x00, 0x00,
+    0x45, 0x33, 0xC0, 0x48, 0x8B, 0x0A, 0x48, 0x3B, 0xCE, 0x74, 0x15, 0x41, 0xFF, 0xC1, 0x49, 0xFF, 0xC0, 0x48, 0x83, 0xC2,
+    0x18, 0x49, 0x83, 0xF8, 0x08, 0x7C, 0xE8, 0xE9, 0xF1, 0x00, 0x00, 0x00, 0x49, 0x63, 0xC1, 0x48, 0x8D, 0x0C, 0x40, 0x48,
+    0x8B, 0xB4, 0xCB, 0xE0, 0x00, 0x00, 0x00, 0x44, 0x8B, 0xB4, 0xCB, 0xE8, 0x00, 0x00, 0x00, 0x85, 0xED, 0x75, 0x30, 0x65,
+    0x8B, 0x04, 0x25, 0x68, 0x00, 0x00, 0x00, 0x3D, 0x02, 0x01, 0x00, 0x00, 0x74, 0x1A, 0x3D, 0xE4, 0x03, 0x00, 0x00, 0x74,
+    0x13, 0x3D, 0xC0, 0x00, 0x00, 0x00, 0x74, 0x0C, 0x48, 0xC7, 0x84, 0xCB, 0xD8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x33, 0xC0, 0xE9, 0xA8, 0x00, 0x00, 0x00, 0x48, 0xC7, 0x84, 0xCB, 0xD8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x48,
+    0x85, 0xFF, 0x0F, 0x84, 0x91, 0x00, 0x00, 0x00, 0x8B, 0x3F, 0x83, 0xFF, 0x03, 0x0F, 0x82, 0x86, 0x00, 0x00, 0x00, 0xFF,
+    0x13, 0x48, 0x8B, 0x4B, 0x08, 0x48, 0x3B, 0xC1, 0x73, 0x7B, 0x33, 0xD2, 0x4C, 0x8D, 0x43, 0x1D, 0x41, 0x8A, 0x40, 0xFF,
+    0x84, 0xC0, 0x74, 0x22, 0x41, 0x8B, 0x40, 0xFB, 0x41, 0x3B, 0xC6, 0x75, 0x19, 0x41, 0x8A, 0x00, 0x3A, 0x06, 0x75, 0x12,
+    0x41, 0x0F, 0xB6, 0x40, 0x01, 0x3B, 0xC7, 0x73, 0x09, 0x41, 0x0F, 0xB6, 0x40, 0x04, 0x3B, 0xC7, 0x72, 0x0F, 0x48, 0xFF,
+    0xC2, 0x49, 0x83, 0xC0, 0x0C, 0x48, 0x83, 0xFA, 0x10, 0x7C, 0xC9, 0xEB, 0x3C, 0x41, 0x0F, 0xB6, 0x48, 0x01, 0x41, 0x8A,
+    0x40, 0x02, 0x41, 0x8A, 0x50, 0x03, 0x22, 0x04, 0x31, 0x0A, 0xD0, 0x41, 0x0F, 0xB6, 0x40, 0x01, 0x88, 0x14, 0x30, 0x41,
+    0x0F, 0xB6, 0x48, 0x04, 0x41, 0x8A, 0x40, 0x05, 0x41, 0x8A, 0x50, 0x06, 0x22, 0x04, 0x31, 0x0A, 0xD0, 0x41, 0x0F, 0xB6,
+    0x40, 0x04, 0x88, 0x14, 0x30, 0x8B, 0x43, 0x14, 0xFF, 0xC0, 0x89, 0x43, 0x14, 0x8B, 0xC5, 0x48, 0x8B, 0x5C, 0x24, 0x50,
+    0x48, 0x8B, 0x6C, 0x24, 0x60, 0x48, 0x83, 0xC4, 0x30, 0x41, 0x5E, 0x5F, 0x5E, 0xC3};
+const size_t kHidReadImm[1] = {32}, kHidDoneImm[1] = {20};
+constexpr uint32_t kHidMagic = 0x44494B52;      // "RKID"
+constexpr uint32_t kHidSlotMagic = 0x53494B52;  // "RKIS"
+struct HidRule {  // one kind of report: byte i becomes (byte & and) | or, for two bytes
+    volatile uint32_t len;
+    volatile BYTE on, id, i1, and1, or1, i2, and2, or2;
+};
+struct HidPend {  // a read under way
+    volatile LONGLONG ov;
+    BYTE* volatile buf;
+    volatile uint32_t len, unused;
+};
+struct HidShared {
+    void* now;                 // +0  GetTickCount64
+    volatile ULONGLONG until;  // +8  the menu is open: cut while GetTickCount64() is below this
+    uint32_t magic;            // +16
+    volatile uint32_t cut;     // +20 reports cut so far
+    HidRule rule[16];          // +24
+    HidPend pend[8];           // +216
+};
+static_assert(sizeof(HidRule) == 12 && sizeof(HidPend) == 24 && offsetof(HidShared, until) == 8 &&
+                  offsetof(HidShared, cut) == 20 && offsetof(HidShared, rule) == 24 && offsetof(HidShared, pend) == 216,
+              "the stubs read these offsets");
+struct HidSlot {
+    void* orig;      // +0 what the import pointed at
+    HidShared* s;    // +8
+    uint32_t magic, kind;
+};
+HidShared* g_hid = nullptr;  // made once (or found in an earlier copy's stub); never freed
+bool g_hidDone = false;      // the imports have their stubs, or weren't found (said in the log)
+int g_hidTries = 0;
+ULONGLONG g_hidNext = 0;
+bool g_hidSaid = false;      // said the first report was cut
+std::vector<std::pair<Kind, DWORD>> g_hidRulesFor;  // the pads the rules are for
+
+HidSlot* hidSlotAt(void* code) {
+    void* d = stubDataOf(code, kHidRead, sizeof(kHidRead), kHidReadImm, 1);
+    if (!d) d = stubDataOf(code, kHidDone, sizeof(kHidDone), kHidDoneImm, 1);
+    auto* x = static_cast<HidSlot*>(d);
+    return x && readable(x, sizeof(HidSlot)) && x->magic == kHidSlotMagic && readable(x->s, sizeof(HidShared)) &&
+                   x->s->magic == kHidMagic
+               ? x
+               : nullptr;
+}
+
+// Which bytes of a pad's reports hold the d-pad, A and B (parseSony's and parseSwitch's places).
+std::vector<HidRule> hidRulesOf(const std::vector<std::pair<Kind, DWORD>>& pads) {
+    std::vector<HidRule> out;
+    const auto add = [&](DWORD len, BYTE id, BYTE i1, BYTE and1, BYTE or1, BYTE i2, BYTE and2, BYTE or2) {
+        for (const HidRule& r : out) if (r.len == len && r.id == id) return;  // two pads of one kind
+        if (out.size() < 16) out.push_back(HidRule{len, 1, id, i1, and1, or1, i2, and2, or2});
+    };
+    // Hat (low four bits) to 8, none; cross and circle let go. The second byte is left as it is.
+    const auto sony = [&](DWORD len, BYTE id, BYTE at) { add(len, id, at, 0x90, 0x08, 0, 0xFF, 0x00); };
+    const auto usb = [&](Kind k) {
+        return std::any_of(pads.begin(), pads.end(), [&](const auto& p) { return p.first == k && p.second == 64; });
+    };
+    const bool mixed = usb(kDs4) && usb(kDualSense);  // the same report number and size, other places: neither is cut
+    for (const auto& p : pads) {
+        const DWORD len = p.second;
+        if (p.first == kDualSense) {
+            if (len != 64) sony(len, 0x31, 9), sony(len, 0x01, 5);
+            else if (!mixed) sony(len, 0x01, 8);
+        } else if (p.first == kDs4) {
+            if (len != 64) sony(len, 0x11, 7);
+            if (len != 64 || !mixed) sony(len, 0x01, 5);
+        } else if (p.first == kSwitchPro) {
+            for (BYTE id : {BYTE(0x30), BYTE(0x21), BYTE(0x31)}) add(len, id, 3, 0xF3, 0, 5, 0xF0, 0);
+            add(len, 0x3F, 1, 0xFC, 0, 3, 0x00, 0x08);
+        }
+    }
+    return out;
+}
+
+// Does this module read pads itself? Then its imports of ReadFile, GetOverlappedResult and GetOverlappedResultEx (null:
+// not imported). Only a module that also imports hid.dll, which nothing but a HID reader has a use for.
+bool hidImports(HMODULE mod, void** slots[3]) {
+    auto* base = reinterpret_cast<BYTE*>(mod);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    const DWORD size = nt->OptionalHeader.SizeOfImage;
+    slots[0] = slots[1] = slots[2] = nullptr;
+    if (!dir.VirtualAddress || dir.VirtualAddress >= size) return false;
+    bool hid = false;
+    int descriptors = 0;
+    for (auto* d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
+         d->Name && d->Name < size && descriptors < 512; ++d, ++descriptors) {
+        if (!d->FirstThunk || d->FirstThunk >= size || !d->OriginalFirstThunk || d->OriginalFirstThunk >= size) continue;
+        if (_stricmp(reinterpret_cast<const char*>(base + d->Name), "hid.dll") == 0) hid = true;
+        const auto* names = reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + d->OriginalFirstThunk);
+        auto* iat = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->FirstThunk);
+        for (size_t i = 0; names[i].u1.AddressOfData && iat[i].u1.Function && i < 4096; ++i) {
+            if (IMAGE_SNAP_BY_ORDINAL64(names[i].u1.Ordinal) || names[i].u1.AddressOfData >= size) continue;
+            const char* fn = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + names[i].u1.AddressOfData)->Name;
+            const int k = !std::strcmp(fn, "ReadFile") ? 0 : !std::strcmp(fn, "GetOverlappedResult") ? 1
+                          : !std::strcmp(fn, "GetOverlappedResultEx") ? 2 : -1;
+            if (k >= 0 && !slots[k]) slots[k] = reinterpret_cast<void**>(&iat[i].u1.Function);
+        }
+    }
+    return hid && slots[0] && (slots[1] || slots[2]);
+}
+
+// How many of the module's three imports have a stub now (0: it reads no pads).
+int hidPatch(HMODULE mod) {
+    void** slots[3];
+    if (!hidImports(mod, slots)) return 0;
+    for (void** slot : slots)
+        if (slot && !g_hid)
+            if (HidSlot* x = hidSlotAt(*slot)) g_hid = x->s;  // an earlier copy's (a hot reload): carried on
+    if (!g_hid) {
+        auto* s = static_cast<HidShared*>(VirtualAlloc(nullptr, sizeof(HidShared), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!s) return 0;
+        s->now = tickCount64();
+        s->magic = kHidMagic;
+        if (!s->now) return 0;
+        g_hid = s;
+    }
+    int n = 0;
+    for (int k = 2; k >= 0; --k) {  // ReadFile last: a read is remembered only once its end is seen too
+        if (!slots[k]) continue;
+        if (hidSlotAt(*slots[k])) { ++n; continue; }
+        auto* d = static_cast<HidSlot*>(VirtualAlloc(nullptr, sizeof(HidSlot), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!d) continue;
+        *d = HidSlot{*slots[k], g_hid, kHidSlotMagic, uint32_t(k)};
+        void* code = k == 0 ? makeCode(kHidRead, sizeof(kHidRead), kHidReadImm, 1, d)
+                            : makeCode(kHidDone, sizeof(kHidDone), kHidDoneImm, 1, d);
+        if (code && writeSlot(slots[k], code)) ++n;
+    }
+    return n;
+}
+// The layer's own files (patchable: the program, the DLLs beside it), whichever of them reads the pads; its name in `who`.
+int hidPatchLayer(char* who, size_t cap) {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    MODULEENTRY32W me{};
+    me.dwSize = sizeof(me);
+    int n = 0;
+    for (BOOL ok = Module32FirstW(snap, &me); ok; ok = Module32NextW(snap, &me)) {
+        if (!patchable(me.szExePath, me.hModule)) continue;
+        const int k = hidPatch(me.hModule);
+        if (k && !n) std::snprintf(who, cap, "%ls", me.szModule);
+        n += k;
+    }
+    CloseHandle(snap);
+    return n;
+}
+#ifdef _MSC_VER
+int hidPatchGuarded(char* who, size_t cap) { __try { return hidPatchLayer(who, cap); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
+#else
+int hidPatchGuarded(char* who, size_t cap) { return hidPatchLayer(who, cap); }
+#endif
+
+// Script thread, every frame: puts the stubs in once it's known they're needed, and keeps the rules to the pads there.
+void hidTick() {
+    if (!g_giUnreachable || !g_filterEnabled || !g_padInput || !ui::underDarner()) return;
+    const ULONGLONG now = GetTickCount64();
+    if (!g_hidDone && now >= g_hidNext) {
+        g_hidNext = now + 3000;
+        char who[64] = "";
+        const int n = hidPatchGuarded(who, sizeof(who));
+        g_hidDone = n != 0 || ++g_hidTries >= 5;
+        if (n > 0)
+            util::log("pads: darner reads the pads itself (%s): %d of its imports filtered; its copy of a PlayStation pad's "
+                      "reports leaves out the d-pad, A and B while the menu is open (a Switch Pro pad's when it's connected after "
+                      "the start)", who, n);
+        else if (g_hidDone)
+            util::log("pads: darner's own pad reader wasn't found%s: the d-pad may also move the game while the menu is open",
+                      n < 0 ? " (a fault)" : "");
+    }
+    if (!g_hid) return;
+    std::vector<std::pair<Kind, DWORD>> pads;
+    {
+        std::lock_guard<std::mutex> lk(g_mutex);
+        pads = g_openPads;
+    }
+    if (pads != g_hidRulesFor) {
+        g_hidRulesFor = pads;
+        const std::vector<HidRule> rules = hidRulesOf(pads);
+        for (HidRule& r : g_hid->rule) r.on = 0;
+        for (size_t i = 0; i < rules.size(); ++i) {
+            HidRule& r = g_hid->rule[i];
+            const HidRule& w = rules[i];
+            r.len = w.len, r.id = w.id;
+            r.i1 = w.i1, r.and1 = w.and1, r.or1 = w.or1;
+            r.i2 = w.i2, r.and2 = w.and2, r.or2 = w.or2;
+            r.on = 1;
+        }
+    }
+    if (!g_hidSaid && g_hid->cut) {
+        g_hidSaid = true;
+        util::log("pads: the d-pad, A and B are being kept from darner while the menu is open");
+    }
+}
+
 // The XInput DLL's own XInputGetState (ViceHook's hook on it included), for the reader's "is an XInput pad there".
 void findXInputRaw() {
     if (g_xinputRaw.load()) return;
@@ -1365,6 +1744,10 @@ void emuWrite(ULONGLONG now) {
     if (!any) {  // the pad went away: so does the emulated one
         e->fresh = 0;
         return;
+    }
+    if (now < g_camEmuUntil.load()) {  // 0.12.0: a camera mode has the pad (keepCameraPad)
+        m.buttons = 0, m.lt = m.rt = 0, m.lx = m.ly = 0;
+        if (g_camEmuRight.load()) m.rx = m.ry = 0;
     }
     // A pad the layer reads itself is connected too: no Xbox pad beside it, or larp's forks and foxhound would drop their
     // own reading of it for ours (they read PlayStation pads only while no XInput pad is there).
@@ -1684,6 +2067,9 @@ void sdlNoteTick() {
         if (name && switchOff(name)) return;     // switched off: SDL is the layer's way to read them
     wchar_t path[MAX_PATH] = L"";
     GetModuleFileNameW(sdl, path, MAX_PATH);
+    // SHADDER ships that very SDL3.dll itself and needs it (0.15.0): only larp, its forks under its
+    // name and Vodka ever got a copy from the installer.
+    if (ui::layer() != ui::Layer::Larp && ui::layer() != ui::Layer::Vodka) return;
     if (!ourSdl(path)) return;                   // the layer's own: its choice
     util::log("pads: %s is the copy an earlier VexMenu installer put in, so the layer reads its pads through SDL and "
               "its own PlayStation reader is off: a DualSense's adaptive triggers, light bar and PS5 rumble get nothing "
@@ -1695,9 +2081,9 @@ void sdlNoteTick() {
     if (ini.geti("sdl3_note", 0) != 0) return;
     ini.seti("sdl3_note", 1);
     ini.save(file, nullptr);
-    util::notify("%s", i18n::tr("Your PlayStation pad's adaptive triggers and light bar are off: SDL3.dll in the layer's "
+    util::notify("%s", wine::scripts(i18n::tr("Your PlayStation pad's adaptive triggers and light bar are off: SDL3.dll in the layer's "
                                 "folder makes it read pads through SDL. Run update.bat, or delete that SDL3.dll "
-                                "(ViceHook.log says where)").c_str());
+                                "(ViceHook.log says where)")).c_str());
 }
 
 // ---- what the layer reads itself: seen in play ------------------------------------------------------------------
@@ -1750,7 +2136,7 @@ void layerReadsKind(Kind k, const char* how) {
 }
 
 void emuTick() {
-    if (!g_emuEnabled || g_emuMode == kEmuOff) return;
+    if (!g_emuEnabled || !g_padInput || g_emuMode == kEmuOff) return;  // pad_input=0: no reading to show the layer
     const ULONGLONG now = GetTickCount64();
     layerLook(now);
     const WORD rising = WORD(g_hidButtons & ~g_emuPrevButtons);
@@ -1847,12 +2233,7 @@ void driveStep(bool w, bool s, ULONGLONG now) {
         g_driveSeatAt = now;
         g_driver = game::driverSeat();
     }
-    if (!g_driver) {
-        // Stop adding input while still keeping the seat check's sampling interval.
-        if (g_injOn) inject(0, 0.0f, 0.0f);
-        g_driveLayerAt = 0;
-        return;
-    }
+    if (!g_driver) return driveStop();
     if (!g_driveLayerAt || now - g_driveLayerAt >= 100) {
         g_driveLayerAt = now;
         uint32_t st[7];
@@ -1863,24 +2244,17 @@ void driveStep(bool w, bool s, ULONGLONG now) {
             util::log("keyboard: a fault asking the layer for its pad: W and S aren't added as the throttle and brake");
             return;
         }
-        if (r == 0) {
-            // Until the next scheduled sample, the game handles the keys by itself.
-            g_driveNeedLT = g_driveNeedRT = false;
-            if (g_injOn) inject(0, 0.0f, 0.0f);
-            return;
-        }
+        if (r == 0) return driveStop();  // no pad reading at all: the game takes the keyboard itself
         float lt, rt, ly;
         std::memcpy(&lt, &st[1], 4), std::memcpy(&rt, &st[2], 4), std::memcpy(&ly, &st[4], 4);
-        // Cache both trigger readings. The other key can be pressed before the next pad sample.
-        g_driveNeedRT = !(rt >= 0.5f);
-        g_driveNeedLT = !(lt >= 0.5f);
-        const bool needsAssist = (w && g_driveNeedRT) || (s && g_driveNeedLT);
-        if (needsAssist && g_driveSaid != 1) {
+        g_driveNeedRT = w && !(rt >= 0.5f);
+        g_driveNeedLT = s && !(lt >= 0.5f);
+        if ((g_driveNeedRT || g_driveNeedLT) && g_driveSaid != 1) {
             g_driveSaid = 1;
             util::log("keyboard: in the driver's seat the layer doesn't make %s the %s (its pad: LT %.2f, RT %.2f, left stick "
                       "Y %.2f): VexMenu adds it while the key is held (settings.ini keyboard_driving=0 turns this off)",
-                      w && g_driveNeedRT ? "W" : "S", w && g_driveNeedRT ? "throttle" : "brake", lt, rt, ly);
-        } else if (!needsAssist && !g_driveSaid) {
+                      w ? "W" : "S", w ? "throttle" : "brake", lt, rt, ly);
+        } else if (!g_driveNeedRT && !g_driveNeedLT && !g_driveSaid) {
             g_driveSaid = 2;
             util::log("keyboard: in the driver's seat the layer makes W and S the throttle and brake itself: nothing added");
         }
@@ -1926,6 +2300,7 @@ void keyCheckRead(int vk, KeyCheck* o) {
         reinterpret_cast<GiReleaseFn>(vt[2])(r);
     }
     r = nullptr;
+    if (!g_padInput) return;  // 0.14.5 (#341, CodeRabbit): settings.ini pad_input=0: not the game's pad either
     if (SUCCEEDED(current(g_giInput, kKindGamepad, nullptr, &r)) && r) {
         void** vt = *static_cast<void***>(r);
         uint32_t st[7] = {};
@@ -1968,7 +2343,7 @@ void keyCheck(bool menuOpen) {
     for (int i = 0; i < o.keys && i < 8; ++i)
         keys += (i ? " " : "") + (o.vks[i] >= 'A' && o.vks[i] <= 'Z' ? std::string(1, char(o.vks[i])) : util::fmt("0x%02X", o.vks[i]));
     const std::string pad = o.pad ? util::fmt("buttons 0x%04X, LT %.2f, RT %.2f, left stick %.2f %.2f", o.buttons, o.lt, o.rt, o.lx, o.ly)
-                                  : std::string("no pad reading");
+                                  : std::string(g_padInput ? "no pad reading" : "not read (pad_input=0)");
     util::log("keyboard check (menu open, %c held): the layer's GetAsyncKeyState says %s; Windows' (through ViceHook) %s; "
               "the game's keyboard reading: %s; the game's pad: %s", vk, yn(o.layer), yn(o.user32), keys.c_str(), pad.c_str());
 }
@@ -1977,7 +2352,14 @@ void keyCheck(bool menuOpen) {
 
 // ==============================================================================================================
 
+// settings.ini pad_input (on unless it says 0). Off: util::padState reads nothing and every keep below is a no-op.
+bool enabled() {
+    readSettings();
+    return g_padInput;
+}
+
 bool readHid(util::Pad* io, int* family) {
+    if (!enabled()) return false;  // before the reader thread: it is never started
     ensureThread();
     g_hidButtons = 0;
     if (g_open.load() == 0) return false;
@@ -2014,17 +2396,123 @@ int connectedFamily() {
 
 void padSeen() { g_padSeen = true; }
 
+// Drivetrain & Sound (#211, Daniel210191): the shift, clutch and range buttons the drivetrain has taken, kept from the
+// game while it holds them. Renewed every frame on the script fiber, so they come back 95 ms after it stops asking (the
+// game's pause menu, leaving the car, VexMenu going away). The menu and the camera modes come first: while the menu is
+// open or a camera mode keeps the pad, this keeps nothing and says so (false: the drivetrain doesn't shift from the pad).
+// For the 0.4 s the menu's keep lasts after it closes, the menu's own buttons (d-pad, A, B) stay kept beside the
+// drivetrain's, so the press that closed the menu still doesn't reach the game (the PR's version replaced them after
+// 110 ms).
+bool drivingMask(unsigned int hide) {
+    static bool owned = false;
+    const ULONGLONG now = GetTickCount64();
+    const bool menuOpen = g_lastKeep && now - g_lastKeep < 110;
+    const bool camera = g_camKeepAt && now - g_camKeepAt < 100;
+    if (!g_padInput || !g_filterEnabled || g_stubs.empty() || menuOpen || camera) {
+        owned = false;
+        return false;
+    }
+    if (!hide && !owned) return true;
+    const bool menuTail = g_lastKeep && now - g_lastKeep < 410;  // keepFromGame's until: 400 ms past the last frame
+    for (StubData* d : g_stubs) {
+        d->keep = ~(hide | (menuTail ? kGiNav : 0u));
+        if (hide) {
+            const ULONGLONG until = d->until;
+            d->until = std::max<ULONGLONG>(until, now + 95);
+        } else if (!menuTail) {
+            d->until = 0;
+        }
+    }
+    owned = hide != 0;
+    return true;
+}
+
 void keepFromGame() {
+    if (!enabled()) return;  // settings.ini pad_input=0: the pad is the game's
     const ULONGLONG now = GetTickCount64(), until = now + 400;
     g_lastKeep = now;
     if (g_filterEnabled)
-        for (StubData* d : g_stubs) d->until = until;
+        for (StubData* d : g_stubs) {
+            if (!g_camKeepAt) d->keep = ~kGiNav;  // #211: the menu's buttons, not a driving mask left from before it opened
+            d->until = until;
+        }
+    if (g_hid && g_filterEnabled) g_hid->until = until;  // darner's own reader (hidTick)
     if (g_emu) g_emu->block = until;  // the emulated Xbox pad too
+}
+
+void keepCameraPad(bool rightStick) {
+    if (!enabled()) return;  // settings.ini pad_input=0: the pad is the game's
+    const ULONGLONG now = GetTickCount64(), until = now + 400;
+    g_camKeepAt = now;
+    if (!g_filterEnabled) return;  // settings.ini pad_game_filter=0: the game's pad is left alone
+    for (StubData* d : g_stubs) {
+        d->keep = 0;  // every button (the menu's own reading is VexMenu's, not the game's)
+        d->until = until;
+        d->zeroUntil = until;
+        if (rightStick) d->zeroRUntil = until;
+    }
+    g_camEmuRight.store(rightStick);
+    g_camEmuUntil.store(until);
+}
+
+bool cameraPadKept() { return g_padInput && g_filterEnabled && !g_stubs.empty(); }
+
+// 0.13.0, the pad combo guard (ui.cpp, every frame): XInput bits to GameInput's, and back (layerButtons).
+const struct { uint32_t x, gi; } kGiMap[] = {
+    {0x0001, 0x40}, {0x0002, 0x80}, {0x0004, 0x100}, {0x0008, 0x200}, {0x0010, 0x1}, {0x0020, 0x2}, {0x0040, 0x1000},
+    {0x0080, 0x2000}, {0x0100, 0x400}, {0x0200, 0x800}, {0x1000, 0x4}, {0x2000, 0x8}, {0x4000, 0x10}, {0x8000, 0x20}};
+uint32_t giBits(uint32_t x) {
+    uint32_t g = 0;
+    for (const auto& m : kGiMap) if (x & m.x) g |= m.gi;
+    return g;
+}
+uint32_t xinputBits(uint32_t gi) {
+    uint32_t x = 0;
+    for (const auto& m : kGiMap) if (gi & m.gi) x |= m.x;
+    return x;
+}
+// 0.13.1 (#258): the guard holds only kGuardLapseMs past the last call, so it lets go by itself when VexMenu's frames
+// stop (the game's pause menu, its map and settings, a load) or VexMenu goes away; and with nothing to keep, it's off.
+bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) {
+    if (!g_padInput || !g_filterEnabled || g_stubs.empty()) return false;
+    const uint32_t keep = ~giBits(hide), bits = giBits(pass);
+    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG until = pass && passMs ? now + passMs : 0;
+    const ULONGLONG guardUntil = hide || pass ? now + kGuardLapseMs : 0;
+    for (StubData* d : g_stubs) {
+        if (!guardUntil) d->gUntil = 0;  // first: the stub stops applying the guard before its values change
+        d->orBits = bits;
+        d->orUntil = until;
+        d->gkeep = keep;
+        if (guardUntil) d->gUntil = guardUntil;
+    }
+    return true;
+}
+
+// 0.13.1 (#258): the buttons the layer hands the game right now (its own GetGamepadState, before the stub), as XInput
+// bits. Under larp and its forks that includes the stand-in pad it builds from the keyboard (mnk.rs), which VexMenu's
+// own pad reading never sees: the combo guard hands such a press on (ui.cpp). False: none to be had (no GameInput, no
+// gamepad reading, or a fault, said once in the log and not asked again).
+bool g_layerButtonsFault = false;
+bool layerButtons(uint32_t* xinput) {
+    *xinput = 0;
+    if (g_layerButtonsFault || !g_padInput || !g_filterEnabled || !g_giInput || g_stubs.empty()) return false;
+    uint32_t gi = 0;
+    const int r = giLayerButtonsGuarded(&gi);
+    if (r < 0) {
+        g_layerButtonsFault = true;
+        util::log("pads: a fault asking the layer for its pad: the combo guard no longer tells the keyboard's stand-in "
+                  "pad apart");
+        return false;
+    }
+    if (r == 0) return false;
+    *xinput = xinputBits(gi);
+    return true;
 }
 
 void tick() {
     static bool said = false;
-    if (!said) {
+    if (!said && enabled()) {
         said = true;
         HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
         const bool padApi = vh && GetProcAddress(vh, "getPadState");
@@ -2039,10 +2527,17 @@ void tick() {
     }
     for (const std::string& l : lines) util::log("%s", l.c_str());
     readSettings();
+    // 0.12.0: no camera mode asked for the pad last frame: the game's buttons are its own again but the menu's (the
+    // zeroing lapses by itself 0.4 s after the last ask, as the buttons do).
+    if (g_camKeepAt && GetTickCount64() - g_camKeepAt > 60) {
+        g_camKeepAt = 0;
+        for (StubData* d : g_stubs) d->keep = ~kGiNav;
+    }
     keyCheck(g_menuKeysAsked);  // with the menu open: where a held W, A, S or D gets to (a few log lines per run)
     g_menuKeysAsked = false;
     publishKeys();  // last frame's keyboard requests (pads::block)
     giInstall();
+    hidTick();
     scanTick();
     emuTick();
     sdlNoteTick();
@@ -2050,6 +2545,7 @@ void tick() {
 }
 
 void block(uint32_t what) {
+    if (!enabled()) what &= ~uint32_t(VH_BLOCK_PAD_NAV);  // settings.ini pad_input=0: neither ViceHook's block nor ours
     uint32_t vh = what & VH_BLOCK_PAD_NAV;
     if (what & VH_BLOCK_KEYBOARD) {
         vh |= VH_BLOCK_KEYBOARD;  // ViceHook's too (GetAsyncKeyState for every caller), as before
@@ -2079,9 +2575,11 @@ bool blockKey(int vk) {
 
 void shutdown() {
     g_stop.store(true);  // the reader ends at its next wake-up (it holds its own reference to VexMenu.asi)
-    for (StubData* d : g_stubs) d->until = 0, d->injUntil = 0;  // the game's own buttons and triggers again at once; the
+    for (StubData* d : g_stubs) d->until = 0, d->injUntil = 0, d->zeroUntil = 0, d->zeroRUntil = 0, d->gUntil = 0, d->gkeep = ~0u, d->orUntil = 0;  // the game's own buttons and triggers again at once; the
                                                                    // stubs stay, passing through
+    if (g_hid) g_hid->until = 0;
     if (g_emu) g_emu->block = 0;
+    g_camEmuUntil.store(0);
     if (g_kb) g_kb->until = 0;  // every key back to the game at once; the key stubs stay, passing through
     // The emulated pad isn't stopped here: after a hot reload the next copy carries it on (its slot stays set), and
     // with no copy left it lapses by itself once the reader is gone (fresh for at most a second).
@@ -2092,10 +2590,20 @@ void shutdown() {
 #else  // not Windows (tests/sim): no HID, no GameInput
 
 namespace pads {
+bool enabled() { return true; }
 bool readHid(util::Pad*, int*) { return false; }
 int connectedFamily() { return 0; }
 void padSeen() {}
 void keepFromGame() {}
+int g_simCamKeep = 0;           // frames a camera mode kept the pad from the game (sim.cpp)
+bool g_simCamRight = false;     // ... with the right stick too, last time
+void keepCameraPad(bool rightStick) { ++g_simCamKeep; g_simCamRight = rightStick; }
+uint32_t g_simGuardHide = 0, g_simGuardPass = 0;  // the combo guard's last call (sim.cpp)
+bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs) { g_simGuardHide = hide; g_simGuardPass = passMs ? pass : 0; return true; }
+uint32_t g_simLayerButtons = 0;  // 0.13.1: what the simulated layer hands the game beyond the pad (its stand-in pad)
+bool g_simLayerPad = false;      // ... and whether it has a gamepad reading at all
+bool layerButtons(uint32_t* xinput) { *xinput = g_simLayerPad ? g_simLayerButtons : 0; return g_simLayerPad; }
+bool cameraPadKept() { return true; }  // the simulated game reads no pad of its own: nothing turns twice
 void tick() {}
 void block(uint32_t what) {  // the simulator: ViceHook's flags (no keyboard filter here, so the menu's keys are every key)
     uint32_t vh = what & (VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
@@ -2109,6 +2617,7 @@ bool blockKey(int vk) {
     g_simBlocked.push_back(vk);
     return true;
 }
+bool drivingMask(unsigned int) { return false; }
 void shutdown() {}
 }  // namespace pads
 

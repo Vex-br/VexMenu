@@ -138,7 +138,7 @@ has_swatch = {e['6098a50e'] for e in swatch['76d87206']}
 flags = {}
 cnt = collections.Counter()
 for i, x in sorted(targets.items()):
-    f = {'class': x['cls'], 'category': x['kerosene_category'], 'name': name_of(L.get(i, {})),
+    f = {'class': x['cls'], 'category': x['vexmenu_category'], 'name': name_of(L.get(i, {})),
          'variant': variant_of(L.get(i, {}))}
     ch = sorted(chain_name(c) for c in item_chains.get(i, ()))
     f['shop'] = ch

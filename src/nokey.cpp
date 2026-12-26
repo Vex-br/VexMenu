@@ -58,7 +58,7 @@ void watch(const Vehicle& v) {
 void tick(double now) {
     for (size_t i = 0; i < g_jobs.size();) {
         Job& j = g_jobs[i];
-        bool done = !game::exists(j.v);
+        bool done = j.next < 0 || j.next >= int(sizeof kAgain / sizeof kAgain[0]) || !game::exists(j.v);
         if (!done && now >= j.born + kAgain[j.next]) {
             const bool ok = unlock(j.v);
             if (j.next == 0) util::log("nokey: spawned vehicle %s", ok ? "unlocked (lock state 1, immobilizer cleared)" : "not unlocked (natives missing)");

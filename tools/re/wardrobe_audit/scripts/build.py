@@ -13,7 +13,7 @@ def gen_name(x):  # what gen_wardrobe.py shows today
 FEM_UNSHOPPED_HAIR={'0ED3B80B','140A2F46','1A13788B','8F9032D6','F95F2035'}
 dec={}  # id -> dict(gender, category, why, ...)
 for x in W:
-    i=x['id']; cat=x['kerosene_category']; tg=g(x); w=who(i); cls=x['cls']
+    i=x['id']; cat=x['vexmenu_category']; tg=g(x); w=who(i); cls=x['cls']
     G=tg; gw=None
     if tg!='u':
         gw='catalog gender tag'
@@ -45,7 +45,7 @@ for x in W:
     if i in ('AE080664','7641DBFB'):
         NC='T-Shirts & Tops'; cw="men's graphic T-shirt/top in the game's bra-layer type; the game shop sells it with tops ("+(', '.join(secs(x)) or 'no section')+")"
     elif cat in ('Bikini Bottoms & Leggings','Pants') and re.search(r'Leggings|Tights',n):
-        NC='Leggings'; cw='leggings/tights; the game shop files them under '+(', '.join(secs(x)) or 'Leggings')+'; Kerosene splits leggings across "'+cat+'" and "Leggings"'
+        NC='Leggings'; cw='leggings/tights; the game shop files them under '+(', '.join(secs(x)) or 'Leggings')+'; VexMenu splits leggings across "'+cat+'" and "Leggings"'
     elif n=='Sleeveless Turtleneck Bodysuit':
         NC='Bodysuits & Swimsuits'; cw="a bodysuit; the game shop files it under 'Bodysuits'"
     elif n=='Polo Sweatshirt':

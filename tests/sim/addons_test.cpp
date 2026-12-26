@@ -1,5 +1,6 @@
 // VexMenu - simulator test for the addon API (addons.cpp). Built with sim.cpp by run_sim.sh.
-// By NaVAWU (github.com/NaVAWU), pull request #30; checks for the 0.10.0 merge fixes added on merge.
+// By NaVAWU (github.com/NaVAWU), pull request #30; checks for the 0.10.0 merge fixes added on merge. The API 1.2 spawning
+// checks are from Kyuhl's pull request #102 (github.com/Kyuhl), with more for what 0.12.1 added on merge.
 #include "vexmenu.h"
 
 // A fake addon: what an addon author's code looks like from the other side of the C API.
@@ -11,7 +12,7 @@ struct FakeAddon {
     int opened = 0, closed = 0, spawned = 0, modelChanges = 0, unsubHandle = 0;
     uint32_t spawnKind = 99;
     uint64_t spawnModel = 0, oldModel = 0, newModel = 0;
-    VexItem actionItem = 0, toggleItem = 0;
+    KeroItem actionItem = 0, toggleItem = 0;
 };
 static FakeAddon gA;
 static int32_t VEXMENU_CALL fakeInfo(VexMenuAddonInfoV1* o) {
@@ -31,18 +32,18 @@ static void VEXMENU_CALL fakeInt(void*, int32_t) {}
 static void VEXMENU_CALL fakeText(void*, char* out, uint32_t cap) { snprintf(out, cap, "ok"); }
 static void VEXMENU_CALL fakeJob(void*) { ++gA.jobs; }
 static int gOff = 0, gReload = 0, gTele = 0, gClean = -1; static float gTeleX = 0;
-static void VEXMENU_CALL fakeEvent(void*, const VexEventV1* e) {
+static void VEXMENU_CALL fakeEvent(void*, const KeroEventV1* e) {
     if (e->type == VEXMENU_EVENT_EFFECTS_OFF) ++gOff;
     else if (e->type == VEXMENU_EVENT_DATA_RELOADED) ++gReload;
-    else if (e->type == VEXMENU_EVENT_TELEPORTED) { ++gTele; gTeleX = static_cast<const VexTeleportedV1*>(e->data)->x; }
-    else if (e->type == VEXMENU_EVENT_CLEAN_MODE_CHANGED) gClean = int(static_cast<const VexCleanModeV1*>(e->data)->on);
+    else if (e->type == VEXMENU_EVENT_TELEPORTED) { ++gTele; gTeleX = static_cast<const KeroTeleportedV1*>(e->data)->x; }
+    else if (e->type == VEXMENU_EVENT_CLEAN_MODE_CHANGED) gClean = int(static_cast<const KeroCleanModeV1*>(e->data)->on);
     if (e->type == VEXMENU_EVENT_MENU_OPENED) ++gA.opened;
     else if (e->type == VEXMENU_EVENT_MENU_CLOSED) ++gA.closed;
     else if (e->type == VEXMENU_EVENT_ENTITY_SPAWNED) {
-        const VexEntitySpawnedV1* d = static_cast<const VexEntitySpawnedV1*>(e->data);
+        const KeroEntitySpawnedV1* d = static_cast<const KeroEntitySpawnedV1*>(e->data);
         ++gA.spawned; gA.spawnKind = d->kind; gA.spawnModel = d->model;
     } else if (e->type == VEXMENU_EVENT_PLAYER_MODEL_CHANGED) {
-        const VexModelChangedV1* d = static_cast<const VexModelChangedV1*>(e->data);
+        const KeroModelChangedV1* d = static_cast<const KeroModelChangedV1*>(e->data);
         ++gA.modelChanges; gA.oldModel = d->old_model; gA.newModel = d->new_model;
     }
 }
@@ -59,7 +60,7 @@ static int32_t VEXMENU_CALL fakeInit(const VexMenuApiV1* a) {
         a->subscribe(c, VEXMENU_EVENT_PLAYER_MODEL_CHANGED, fakeEvent, nullptr);
         for (int t = VEXMENU_EVENT_EFFECTS_OFF; t <= VEXMENU_EVENT_CLEAN_MODE_CHANGED; ++t) a->subscribe(c, t, fakeEvent, nullptr);
     }
-    VexMenu m = a->menu_create(c, "Fake");
+    KeroMenu m = a->menu_create(c, "Fake");
     gA.actionItem = a->add_action(c, m, "Do It", "does it", fakeAction, nullptr);
     gA.toggleItem = a->add_toggle(c, m, "Flag", "a flag", 0, fakeToggle, nullptr);
     a->add_int(c, m, "Level", "", 5, 0, 10, 1, "%s %n", fakeInt, nullptr);
@@ -76,8 +77,8 @@ static int32_t VEXMENU_CALL lateInit(const VexMenuApiV1*) { ++gA.lateInits; retu
 // A second fake that exercises the corners of the API: bad formats, long text, limits, hidden pages, unregister.
 struct Misc {
     const VexMenuApiV1* api = nullptr;
-    VexMenu m1 = 0, m2 = 0, many = 0;
-    VexItem fl = 0;
+    KeroMenu m1 = 0, m2 = 0, many = 0;
+    KeroItem fl = 0;
     int unregisterResult = -1, bigList = -1, okList = -1, menus33 = -1;
 };
 static Misc gM;
@@ -112,7 +113,7 @@ static int32_t VEXMENU_CALL dotsInfo2(VexMenuAddonInfoV1* o) { fakeInfo(o); strc
 static const VexMenuApiV1* gD = nullptr;
 static int32_t VEXMENU_CALL dataInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.data"); strcpy(o->name, "Data Addon"); return VEXMENU_OK; }
 static int32_t VEXMENU_CALL dataInit(const VexMenuApiV1* a) { gD = a; return VEXMENU_OK; }
-struct Saved { const VexMenuApiV1* api = nullptr; VexItem t = 0, i = 0, f = 0, l = 0, x = 0, act = 0; int gotT = -1, gotI = -1, gotL = -1, calls = 0; float gotF = -1; std::string gotX; };
+struct Saved { const VexMenuApiV1* api = nullptr; KeroItem t = 0, i = 0, f = 0, l = 0, x = 0, act = 0; int gotT = -1, gotI = -1, gotL = -1, calls = 0; float gotF = -1; std::string gotX; };
 static Saved gS;
 static int32_t VEXMENU_CALL savedInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.saved"); strcpy(o->name, "Saved Addon"); return VEXMENU_OK; }
 static void VEXMENU_CALL svT(void*, int32_t v) { gS.gotT = v; ++gS.calls; }
@@ -123,7 +124,7 @@ static void VEXMENU_CALL svX(void*, const char* v) { gS.gotX = v; ++gS.calls; }
 static int32_t VEXMENU_CALL savedInit(const VexMenuApiV1* a) {
     gS.api = a;
     void* c = a->context;
-    const VexMenu m = a->menu_create(c, "Saved Page");
+    const KeroMenu m = a->menu_create(c, "Saved Page");
     gS.t = a->add_toggle(c, m, "Saved Toggle", "", 0, svT, nullptr);
     gS.i = a->add_int(c, m, "Saved Int", "", 5, 0, 10, 1, "%d", svI, nullptr);
     gS.f = a->add_float(c, m, "Saved Float", "", 0.5f, 0.f, 1.f, 0.1f, "%.2f", svF, nullptr);
@@ -131,14 +132,69 @@ static int32_t VEXMENU_CALL savedInit(const VexMenuApiV1* a) {
     gS.l = a->add_list(c, m, "Saved List", "", o, 3, 0, svL, nullptr);
     gS.x = a->add_text_input(c, m, "Saved Text", "", "Type:", "default", svX, nullptr);
     gS.act = a->add_action(c, m, "Not Saved", "", nullptr, nullptr);
-    const VexItem all[] = {gS.t, gS.i, gS.f, gS.l, gS.x};
-    for (VexItem h : all) a->item_set_saved(c, h, 1);
+    const KeroItem all[] = {gS.t, gS.i, gS.f, gS.l, gS.x};
+    for (KeroItem h : all) a->item_set_saved(c, h, 1);
     if (a->item_set_saved(c, gS.act, 1) == VEXMENU_OK) return VEXMENU_ERROR;  // an action has no value to keep
     return VEXMENU_OK;
 }
 static int32_t VEXMENU_CALL failInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.failing"); strcpy(o->name, "Failing Addon"); return VEXMENU_OK; }
 static int gFailInits = 0;
 static int32_t VEXMENU_CALL failInit(const VexMenuApiV1*) { ++gFailInits; return VEXMENU_ERROR; }
+
+// An addon that spawns through VexMenu (ABI 1.2, Kyuhl's #102): only from inside its own job.
+struct Spawner {
+    const VexMenuApiV1* api = nullptr;
+    uint64_t vkey = 0, pkey = 0, okey = 0, lazy = 0;
+    uint64_t veh[2] = {}, ped[2] = {}, obj[2] = {}, lz[2] = {}, extra[2] = {};
+    int32_t rv = -1, rp = -1, ro = -1, rl = -1, rBad = -1, rNan = -1, rWrong = -1, rExtra = -1;
+    double wrongTook = -1;
+    int told = 0, jobsDone = 0, tickTries = 0, tickRefused = 0, inits = 0;
+    bool tickTry = false, badZeroed = false;
+};
+static Spawner gP;
+extern double g_simTime;
+static int32_t VEXMENU_CALL spInfo(VexMenuAddonInfoV1* o) { fakeInfo(o); strcpy(o->id, "test.spawner"); strcpy(o->name, "Spawner Addon"); o->abi_minor = 2; return VEXMENU_OK; }
+static void VEXMENU_CALL spEvent(void*, const KeroEventV1* e) { if (e->type == VEXMENU_EVENT_ENTITY_SPAWNED) ++gP.told; }
+static void VEXMENU_CALL spTick(void*, double) {
+    if (!gP.tickTry) return;
+    uint64_t h[2];
+    ++gP.tickTries;
+    gP.tickRefused += gP.api->spawn_vehicle(gP.api->context, gP.vkey, 1.f, 2.f, 3.f, 0.f, h) == VEXMENU_NOT_IN_JOB;
+}
+static int32_t VEXMENU_CALL spInit(const VexMenuApiV1* a) {
+    gP.api = a;
+    ++gP.inits;
+    if (!VEXMENU_API_HAS(a, spawn_vehicle) || !VEXMENU_API_HAS(a, get_player_position)) return VEXMENU_UNSUPPORTED_ABI;
+    a->subscribe(a->context, VEXMENU_EVENT_ENTITY_SPAWNED, spEvent, nullptr);
+    a->register_tick(a->context, spTick, nullptr);
+    a->menu_create(a->context, "Spawner");
+    return VEXMENU_OK;
+}
+static void VEXMENU_CALL spAll(void*) {
+    const VexMenuApiV1* a = gP.api;
+    float at[4] = {};
+    a->get_player_position(a->context, at);
+    gP.rv = a->spawn_vehicle(a->context, gP.vkey, at[0] + 6.f, at[1], at[2], 0.5f, gP.veh);
+    gP.rp = a->spawn_ped(a->context, gP.pkey, at[0] + 3.f, at[1], at[2], 1.5f, gP.ped);
+    gP.ro = a->spawn_object(a->context, gP.okey, at[0], at[1] + 3.f, at[2], 2.5f, gP.obj);
+    gP.rl = a->spawn_ped(a->context, gP.lazy, at[0] - 3.f, at[1], at[2], 0.f, gP.lz);
+    uint64_t h[2] = {7, 7};
+    gP.rBad = a->spawn_vehicle(a->context, 0, 1.f, 2.f, 3.f, 0.f, h);
+    gP.badZeroed = h[0] == 0 && h[1] == 0;
+    gP.rNan = a->spawn_ped(a->context, gP.pkey, NAN, 2.f, 3.f, 0.f, h);
+    const double t0 = g_simTime;
+    gP.rWrong = a->spawn_vehicle(a->context, gP.pkey, 1.f, 2.f, 3.f, 0.f, h);  // a ped model
+    gP.wrongTook = g_simTime - t0;
+    ++gP.jobsDone;
+}
+static void VEXMENU_CALL spExtra(void*) {
+    float at[4] = {};
+    gP.api->get_player_position(gP.api->context, at);
+    gP.rExtra = gP.api->spawn_vehicle(gP.api->context, gP.vkey, at[0] + 9.f, at[1], at[2], 0.f, gP.extra);
+    ++gP.jobsDone;
+}
+void simAddObjectModel(uint64_t key);
+void simAddLazyPed(uint64_t key);
 
 void simTap(int vk);
 void simType(const char* s);
@@ -216,7 +272,8 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
           frames(40);
           CHECK(gA.spawned == 1 && gA.spawnKind == VEXMENU_ENTITY_VEHICLE && gA.spawnModel == veh[0].key, "a vehicle VexMenu spawns is reported with its model (%d)", gA.spawned); }
         { const auto& peds = models::list(models::PEDS);
-          uint64_t key = 0; for (const auto& m : peds) if (m.state == 1) { key = m.key; break; }
+          uint64_t key = 0;  // an accepted model that isn't the one the player has (player_story000_00 comes first in peds.txt)
+          for (const auto& m : peds) if (m.state == 1 && m.key != game::modelOf(game::me())) { key = m.key; break; }
           const int before = gA.spawned;
           jobs::post("event test", [&] { Ped p; game::createPed(key, Vector3{101.f, 200.f, 30.f}, 0.f, &p); });
           frames(40);
@@ -346,19 +403,19 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             CHECK(gM.api->item_set_toggle(gM.api->context, gM.fl, 1) == VEXMENU_BAD_HANDLE, "setting the wrong kind of value is refused");
             ui::pop(); ui::pop();
             // 128 items shown at once; removing one frees a place (a list that changes often must not run out).
-            VexItem first = 0; int added = 0;
-            for (int i = 0; i < 140; ++i) { VexItem h = gM.api->add_action(gM.api->context, gM.many, "row", "", nullptr, nullptr); if (!first) first = h; added += h != 0; }
+            KeroItem first = 0; int added = 0;
+            for (int i = 0; i < 140; ++i) { KeroItem h = gM.api->add_action(gM.api->context, gM.many, "row", "", nullptr, nullptr); if (!first) first = h; added += h != 0; }
             CHECK(added == 128, "128 items fit on a page, then no more (%d)", added);
             CHECK(gM.api->item_remove(gM.api->context, first) == VEXMENU_OK && gM.api->add_action(gM.api->context, gM.many, "again", "", nullptr, nullptr) != 0, "a removed item frees a place");
             int cycles = 0;
-            for (int i = 0; i < 5000; ++i) { VexItem h = gM.api->add_action(gM.api->context, gM.m2, "cycle", "", nullptr, nullptr); if (!h) break; gM.api->item_remove(gM.api->context, h); ++cycles; }
+            for (int i = 0; i < 5000; ++i) { KeroItem h = gM.api->add_action(gM.api->context, gM.m2, "cycle", "", nullptr, nullptr); if (!h) break; gM.api->item_remove(gM.api->context, h); ++cycles; }
             CHECK(cycles == 4096, "adding and removing an item works 4096 times on a page, then it must be reused (%d)", cycles);
             // Dynamic pages: a full page is emptied with menu_clear, items can be hidden, described again.
             CHECK(gM.api->add_action(gM.api->context, gM.m2, "full", "", nullptr, nullptr) == 0, "a page with every slot used takes no more");
-            const VexItem keep = gM.api->add_action(gM.api->context, gM.many, "x", "", nullptr, nullptr);
+            const KeroItem keep = gM.api->add_action(gM.api->context, gM.many, "x", "", nullptr, nullptr);
             CHECK(gM.api->menu_clear(gM.api->context, gM.m2) == VEXMENU_OK, "menu_clear works");
-            const VexItem a1 = gM.api->add_action(gM.api->context, gM.m2, "Alpha", "first", nullptr, nullptr);
-            const VexItem a2 = gM.api->add_action(gM.api->context, gM.m2, "Beta", "second", nullptr, nullptr);
+            const KeroItem a1 = gM.api->add_action(gM.api->context, gM.m2, "Alpha", "first", nullptr, nullptr);
+            const KeroItem a2 = gM.api->add_action(gM.api->context, gM.m2, "Beta", "second", nullptr, nullptr);
             CHECK(a1 != 0 && a2 != 0, "and the page takes items again");
             gM.api->menu_clear(gM.api->context, gM.m2);
             CHECK(gM.api->item_remove(gM.api->context, a1) == VEXMENU_BAD_HANDLE && gM.api->item_set_label(gM.api->context, a2, "no") == VEXMENU_BAD_HANDLE, "the handles of cleared items stop working");
@@ -369,8 +426,8 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             ui::push(mp);
             const int second = ui::get(mp).items[rowOf2(mp, "To second")].target;
             ui::push(second);
-            const VexItem row1 = gM.api->add_action(gM.api->context, gM.m2, "Row One", "one", nullptr, nullptr);
-            const VexItem row2 = gM.api->add_toggle(gM.api->context, gM.m2, "Row Two", "two", 0, nullptr, nullptr);
+            const KeroItem row1 = gM.api->add_action(gM.api->context, gM.m2, "Row One", "one", nullptr, nullptr);
+            const KeroItem row2 = gM.api->add_toggle(gM.api->context, gM.m2, "Row Two", "two", 0, nullptr, nullptr);
             frames(2);
             CHECK(rowOf2(second, "Row One") >= 0 && rowOf2(second, "Row Two") >= 0 && rowOf2(second, "again") >= 0, "new items show on the page that is open");
             gM.api->item_set_visible(gM.api->context, row1, 0);
@@ -434,7 +491,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
                   rowOf2(limId, "Max Event Subscriptions") >= 0 && rowOf2(limId, "Max Queued Events") >= 0 && rowOf2(limId, "Notification Interval") >= 0 && rowOf2(limId, "Log Lines Per 10 s") >= 0,
                   "Addon Settings > Limits has every limit");
             setLimit("Max Items Per Page", 8);
-            const VexMenu lm = gA.api->menu_create(gA.api->context, "Limit test");
+            const KeroMenu lm = gA.api->menu_create(gA.api->context, "Limit test");
             int made = 0;
             for (int i = 0; i < 12; ++i) made += gA.api->add_action(gA.api->context, lm, "row", "", nullptr, nullptr) != 0;
             CHECK(made == 8, "Max Items Per Page 8: eight items fit (%d)", made);
@@ -515,6 +572,13 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             char tiny[6] = "zzzzz";
             CHECK(gA.api->get_data_dir(gA.api->context, tiny, sizeof tiny) == VEXMENU_LIMIT && tiny[0] == 0, "a buffer that is too small is refused");
             CHECK(gA.api->get_data_dir(gA.api->context, nullptr, 10) == VEXMENU_BAD_ARG, "no buffer is refused");
+            // (API 1.4, #381) the shared tools folder, and the game's
+            CHECK(gA.api->get_tools_dir(gA.api->context, dir, sizeof dir) == VEXMENU_OK && std::string(dir).find("VexMenu\\tools\\") != std::string::npos,
+                  "get_tools_dir answers (%s)", dir);
+            CHECK(gA.api->get_tools_dir(gA.api->context, tiny, sizeof tiny) == VEXMENU_LIMIT && tiny[0] == 0, "get_tools_dir: too small a buffer is refused");
+            CHECK(gA.api->get_game_dir(gA.api->context, nullptr, 10) == VEXMENU_BAD_ARG, "get_game_dir: no buffer is refused");
+            const int32_t gd = gA.api->get_game_dir(gA.api->context, dir, sizeof dir);
+            CHECK(gd == VEXMENU_OK || (gd == VEXMENU_NOT_FOUND && dir[0] == 0), "get_game_dir answers, or isn't known yet (%d)", gd);
             addons::Module dots{dotsInfo, fakeInit, nullptr, 0x7600, "dots.asi"}, dots2{dotsInfo2, fakeInit, nullptr, 0x7700, "dots2.asi"};
             CHECK(!addons::load(dots) && !addons::load(dots2), "an id that could leave the folder (.. or a..b) is refused");
         }
@@ -533,6 +597,89 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             ui::open(); frames(2);
             CHECK(gA.api->get_state(gA.api->context) & VEXMENU_STATE_MENU_OPEN, "and open");
         }
+        // Spawning through VexMenu (ABI 1.2, Kyuhl's #102, and what 0.12.1 added on merge).
+        {
+            addons::Module sp{spInfo, spInit, nullptr, 0x7A00, "spawner.asi"};
+            CHECK(addons::load(sp), "an addon built for API 1.2 loads and finds the spawn calls");
+            CHECK(gA.api->abi_minor == VEXMENU_ADDON_ABI_MINOR && VEXMENU_API_HAS(gA.api, get_player_position) && gA.api->spawn_object &&
+                      VEXMENU_API_HAS(gA.api, get_workshop_info) && gA.api->open_workshop_page, "an addon built for 1.1 gets the newest table (1.3) too");
+            const VexMenuApiV1* a = gP.api;
+            void* c = a->context;
+            for (const auto& m : models::list(models::VEHICLES)) if (m.state == 1) { gP.vkey = m.key; break; }
+            for (const auto& m : models::list(models::PEDS)) if (m.state == 1) { gP.pkey = m.key; break; }
+            gP.okey = util::modelKey("prop_am_parasol_beach_01a");
+            simAddObjectModel(gP.okey);
+            gP.lazy = util::modelKey("test_lazy_ped_for_addons");
+            simAddLazyPed(gP.lazy);
+            // model_key and model_kind
+            const models::Model* over = nullptr;
+            for (const auto& m : models::list(models::VEHICLES)) if (m.key != util::modelKey(m.name)) { over = &m; break; }
+            CHECK(a->model_key(c, "BUFFALO") == util::modelKey("buffalo") && a->model_key(c, "prop_am_parasol_beach_01a") == gP.okey,
+                  "model_key: a name, any case, gives the model's 64-bit key");
+            CHECK(!over || a->model_key(c, over->name.c_str()) == over->key, "model_key: a key VexMenu's lists give a model (a 0x column) wins over the hash (%s)",
+                  over ? over->name.c_str() : "none listed");
+            CHECK(a->model_key(c, "") == 0 && a->model_key(c, nullptr) == 0 && a->model_key(c, std::string(100, 'x').c_str()) == 0, "model_key: empty, null or over-long: 0");
+            CHECK(a->model_kind(c, gP.vkey) == VEXMENU_ENTITY_VEHICLE && a->model_kind(c, gP.pkey) == VEXMENU_ENTITY_PED &&
+                  a->model_kind(c, gP.okey) == VEXMENU_ENTITY_OBJECT && a->model_kind(c, 0x1234ull) == -1, "model_kind: vehicle, ped, object, none");
+            float at[4] = {};
+            const Vector3 me = game::coords(game::me());
+            CHECK(a->get_player_position(c, at) == VEXMENU_OK && at[0] == me.x && at[1] == me.y && at[2] == me.z && at[3] == game::heading(game::me()),
+                  "get_player_position: where the player stands and their heading");
+            // Not from outside a job.
+            uint64_t h[2] = {7, 7};
+            CHECK(a->spawn_vehicle(c, gP.vkey, 1.f, 2.f, 3.f, 0.f, h) == VEXMENU_NOT_IN_JOB && h[0] == 0 && h[1] == 0,
+                  "outside a job a spawn is refused with NOT_IN_JOB and the handle zeroed");
+            CHECK(gA.api->spawn_vehicle(gA.api->context, gP.vkey, 1.f, 2.f, 3.f, 0.f, h) == VEXMENU_NOT_IN_JOB, "so is a call from another addon (outside its own job)");
+            const int others0 = gA.spawned;
+            gP.tickTry = true;
+            CHECK(a->post_job(c, "spawn test", spAll, nullptr) == VEXMENU_OK, "a spawn job is posted");
+            frames(200);
+            gP.tickTry = false;
+            CHECK(gP.jobsDone == 1 && gP.rv == VEXMENU_OK && gP.rp == VEXMENU_OK && gP.ro == VEXMENU_OK,
+                  "inside its job spawn_vehicle, spawn_ped and spawn_object work (%d, %d, %d)", gP.rv, gP.rp, gP.ro);
+            const Entity v{gP.veh[0], gP.veh[1]}, p{gP.ped[0], gP.ped[1]}, o{gP.obj[0], gP.obj[1]}, l{gP.lz[0], gP.lz[1]};
+            CHECK(game::exists(v) && game::exists(p) && game::exists(o), "and hand back handles of entities that exist");
+            CHECK(game::spawnedByVexMenu(v) && game::spawnedByVexMenu(p) && game::spawnedByVexMenu(o), "they count as VexMenu's (Clear Area removes them)");
+            CHECK(std::fabs(game::heading(p) - 1.5f) < 0.01f && std::fabs(game::heading(o) - 2.5f) < 0.01f, "a ped and an object face the heading given (%.2f, %.2f)",
+                  game::heading(p), game::heading(o));
+            CHECK(gP.rl == VEXMENU_OK && game::exists(l), "a ped model the game only knows once requested is loaded and made (%d)", gP.rl);
+            CHECK(gP.rBad == VEXMENU_BAD_ARG && gP.badZeroed && gP.rNan == VEXMENU_BAD_ARG, "a model key of 0 or a coordinate that isn't a number: BAD_ARG");
+            CHECK(gP.rWrong == VEXMENU_BAD_ARG && gP.wrongTook < 0.05, "a ped model to spawn_vehicle: BAD_ARG at once, nothing loaded (%.2f s)", gP.wrongTook);
+            CHECK(gP.tickTries > 0 && gP.tickRefused == gP.tickTries, "while the job waits for the game, the addon's tick still can't spawn (%d of %d refused)", gP.tickRefused, gP.tickTries);
+            CHECK(gA.spawned == others0 + 3 && gP.told == 0, "other addons are told of the vehicle and both peds, not the object; the one that spawned is not (%d, %d)",
+                  gA.spawned - others0, gP.told);
+            // delete_spawned: from a tick or a row too, its own spawns only.
+            const uint64_t player[2] = {game::me().a, game::me().b};
+            CHECK(a->delete_spawned(c, player) == VEXMENU_BAD_HANDLE && game::exists(game::me()), "delete_spawned: the player isn't one of its spawns (BAD_HANDLE)");
+            CHECK(gA.api->delete_spawned(gA.api->context, gP.ped) == VEXMENU_BAD_HANDLE && game::exists(p), "nor is another addon's spawn");
+            CHECK(a->delete_spawned(c, gP.ped) == VEXMENU_OK && !game::exists(p), "its own ped: deleted, outside any job");
+            CHECK(a->delete_spawned(c, gP.ped) == VEXMENU_BAD_HANDLE, "a second time: no longer one of its spawns");
+            // The limit: spawns alive per addon (vehicle, object and lazy ped now). Deleted ones stop counting.
+            { util::Ini x; x.set("addon_max_spawns", "3"); addons::readSettings(x); }
+            gP.api->post_job(c, "spawn test", spExtra, nullptr);
+            frames(120);
+            CHECK(gP.rExtra == VEXMENU_LIMIT && gP.extra[0] == 0 && gP.extra[1] == 0, "Max Spawned Entities 3: a fourth is refused with LIMIT (%d)", gP.rExtra);
+            { int n = 0; for (auto& ln : logs) n += ln.find("addon test.spawner: the limit for spawned entities is reached") != std::string::npos; CHECK(n == 1, "and the limit is logged once (%d)", n); }
+            // Switched off and on: a new record, its spawns still count.
+            ui::push(pageId);
+            const int setSp = addons::settingsMenu();
+            ui::push(setSp);
+            auto toggleSp = [&](bool on) { auto& t = ui::get(setSp).items[rowOf2(setSp, "Spawner Addon")]; *t.b = on; t.fn(); frames(3); };
+            toggleSp(false);
+            toggleSp(true);
+            ui::pop(); ui::pop();
+            gP.api->post_job(gP.api->context, "spawn test", spExtra, nullptr);
+            frames(120);
+            CHECK(gP.inits == 2 && gP.rExtra == VEXMENU_LIMIT, "switched off and on, its spawns still alive still count (%d)", gP.rExtra);
+            CHECK(gP.api->delete_spawned(gP.api->context, gP.lz) == VEXMENU_OK && !game::exists(l), "and can still be deleted");
+            gP.api->post_job(gP.api->context, "spawn test", spExtra, nullptr);
+            frames(120);
+            CHECK(gP.rExtra == VEXMENU_OK, "after one is deleted there is room again (%d)", gP.rExtra);
+            { util::Ini x; x.set("addon_max_spawns", "99999"); addons::readSettings(x); util::Ini w; addons::writeSettings(w);
+              CHECK(w.get("addon_max_spawns") == "512", "the spawn limit is clamped when read (%s)", w.get("addon_max_spawns").c_str()); }
+            { util::Ini d; addons::readSettings(d); }  // back to the defaults
+            for (uint64_t* e : {gP.veh, gP.obj, gP.extra}) gP.api->delete_spawned(gP.api->context, e);
+        }
         // Vehicles, peds and scenarios from addons.
         {
             auto count = [](models::Kind k, const char* cat, const char* name) {
@@ -545,12 +692,12 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
             char dir[512] = {};
             gD->get_data_dir(gD->context, dir, sizeof dir);
             {
-                const VexMenu hm = gD->menu_create(gD->context, "Heading test");
+                const KeroMenu hm = gD->menu_create(gD->context, "Heading test");
                 gD->add_header(gD->context, hm, "Section");
                 gD->add_header(gD->context, hm, "");
                 gD->add_header(gD->context, hm, nullptr);
                 gD->add_action(gD->context, hm, "Item", "", nullptr, nullptr);
-                const VexItem nameItem = gD->add_text_input(gD->context, hm, "Name", "A name.", "Type a name:", "", onTyped, nullptr);
+                const KeroItem nameItem = gD->add_text_input(gD->context, hm, "Name", "A name.", "Type a name:", "", onTyped, nullptr);
                 ui::push(pageId);
                 const int pg = ui::get(pageId).items[rowOf2(pageId, "Data Addon")].target;
                 ui::push(pg);
@@ -574,7 +721,7 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
                 ui::pop(); ui::pop();
             }
             {   // A text input far down a long page (past the first block of the item list) still reaches the addon.
-                const VexMenu lp = gD->menu_create(gD->context, "Long page");
+                const KeroMenu lp = gD->menu_create(gD->context, "Long page");
                 for (int i = 0; i < 70; ++i) gD->add_action(gD->context, lp, "filler", "", nullptr, nullptr);
                 gD->add_text_input(gD->context, lp, "Deep Name", "", nullptr, "", onTyped, nullptr);
                 gD->add_link(gD->context, gD->menu_create(gD->context, "unused"), "x", "", lp);

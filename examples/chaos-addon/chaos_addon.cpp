@@ -15,7 +15,7 @@
 
 namespace {
 const VexMenuApiV1* g_api = nullptr;
-VexItem g_masterItem = 0;
+KeroItem g_masterItem = 0;
 bool g_on = false;
 int g_interval = 30;    // seconds between effects
 int g_lengthPct = 100;  // how long timed effects last, in percent of their normal length
@@ -107,7 +107,7 @@ void onStop(void*) { stopAll(); }
 void onNext(void*, char* out, uint32_t cap) { snprintf(out, cap, g_on ? "%.0f s" : "off", std::max(0.0, g_next - g_now)); }
 
 // "Turn Everything Off" in VexMenu: undo what this addon applied and switch it off too.
-void onEffectsOff(void*, const VexEventV1*) {
+void onEffectsOff(void*, const KeroEventV1*) {
     stopAll();
     g_on = false;
     g_api->item_set_toggle(g_api->context, g_masterItem, 0);
@@ -161,6 +161,9 @@ void onTick(void*, double dt) {
 }
 }  // namespace
 
+// (API 1.3) The id and version tools read without running the addon (kws inspect), checked against vexmenu_addon_info.
+VEXMENU_ADDON_MANIFEST("example.chaos-addon", "Chaos Addon", "1.0", 1);
+
 extern "C" {
 VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_info(VexMenuAddonInfoV1* out) {
     out->abi_major = VEXMENU_ADDON_ABI_MAJOR;
@@ -172,7 +175,7 @@ VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_info(VexMenuAddonInfoV1* out) 
 }
 
 VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_init(const VexMenuApiV1* api) {
-    if (api->size < sizeof(VexMenuApiV1) || !VEXMENU_API_HAS(api, item_set_saved)) return VEXMENU_UNSUPPORTED_ABI;
+    if (api->abi_major != VEXMENU_ADDON_ABI_MAJOR || !VEXMENU_API_HAS(api, item_set_saved)) return VEXMENU_UNSUPPORTED_ABI;
     g_api = api;
     void* c = api->context;
     // init runs again when the addon is switched back on: start from a clean state (Chaos Mod off, nothing running).
@@ -184,12 +187,12 @@ VEXMENU_EXPORT int32_t VEXMENU_CALL vexmenu_addon_init(const VexMenuApiV1* api) 
     api->register_tick(c, onTick, nullptr);
     api->subscribe(c, VEXMENU_EVENT_EFFECTS_OFF, onEffectsOff, nullptr);
 
-    const VexMenu page = api->menu_create(c, "Chaos Addon");
-    const VexMenu effects = api->menu_create(c, "Chaos Effects");
+    const KeroMenu page = api->menu_create(c, "Chaos Addon");
+    const KeroMenu effects = api->menu_create(c, "Chaos Effects");
     const char* names[kCount];
     for (int i = 0; i < kCount; ++i) {
         names[i] = kEffects[i].name;
-        const VexItem t = api->add_toggle(c, effects, kEffects[i].name, kEffects[i].desc, 1, onEnabled, reinterpret_cast<void*>(intptr_t(i)));
+        const KeroItem t = api->add_toggle(c, effects, kEffects[i].name, kEffects[i].desc, 1, onEnabled, reinterpret_cast<void*>(intptr_t(i)));
         api->item_set_saved(c, t, 1);  // which effects are on is kept between sessions
     }
     api->add_header(c, page, "Chaos");

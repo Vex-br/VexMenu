@@ -36,7 +36,7 @@ for i,v in d.items():
         why=[]
         if v['gender']!=v['old_gender'] or untagged_cl: why.append('gender: '+v['gwhy'])
         if v['category']!=v['old_cat']:
-            why.append('category: '+v['cwhy']);
+            why.append('category: '+v['cwhy']); 
             if x['cls']=='C2286F01': e['parts']=v['old_cat']
     if not v['old_name'] and v['new_name']:
         e.setdefault('gender',v['gender']); e.setdefault('category',v['category'])
@@ -45,7 +45,7 @@ for i,v in d.items():
         src='text_en_all.json (story-pack text) label' if not X[i]['labels'] or True else ''
         how='item id is itself a text key in text_en_all.json' if v['old_cat']=='Outfits & Uniforms' and not res((X[i]['labels'].get('1E32A1BB') or [None])[0]) else ("label 1E32A1BB (design) + 00DCA6E6 (stage) resolved in text_en_all.json" if v['tattoo_swap'] else 'its label hash resolves in text_en_all.json (story-pack text)')
         why_n='name: '+how
-        e.setdefault('_why',[])
+        e.setdefault('_why',[]) 
     if e:
         w=[]
         if v['gender']!=v['old_gender'] or untagged_cl: w.append('gender: '+v['gwhy'])

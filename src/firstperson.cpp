@@ -18,7 +18,7 @@
 //   death, a loaded save).
 // What keeps it from hurting anything:
 //   - nothing happens until you switch it on (row or hotkey);
-//   - the game's build stamp, image size and the bytes at the call site, the switch and the class's vtable are
+//   - the game's build stamp and the bytes at the call site, the switch and the class's vtable are
 //     checked first; a call site another mod already changed (first-person-native, say) is left alone;
 //   - every read and write of game memory is under SEH; a fault turns the feature off for the session;
 //   - Off, Unload and a hot reload put the request back and the call site back.
@@ -30,7 +30,6 @@ namespace firstperson {
 namespace {
 
 #if defined(_WIN32) && defined(_MSC_VER)
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kCallSite = 0x04224457;   // call rel32 -> view-mode switch, rcx = the component
 constexpr uint64_t kSwitchRva = 0x00AA00F0;  // void (component*)
 constexpr uint64_t kVtableRva = 0x065B7D70;  // the component's vtable
@@ -81,13 +80,12 @@ bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
-    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
-        !peek(g_base + pe + 0x18 + 0x38, &size, 4)) {
+    uint32_t pe = 0, stamp = 0;
+    if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4)) {
         g_why = "the game image can't be read";
         return false;
     }
-    if (stamp != VEXMENU_GAME_BUILD || size != kImageSize) {
+    if (stamp != VEXMENU_GAME_BUILD) {
         g_why = util::fmt("needs game build 1.0.2.1 (this one is %08X)", stamp);
         return false;
     }
@@ -407,28 +405,30 @@ void rows(ui::Menu& m) {
     std::string why;
     const bool ok = supported(&why);
     m.toggle("First Person", &g_on,
-             ok ? i18n::tr("The game's own first-person view, which GTA VI has but doesn't offer: your character's eyes, with the "
-                           "game's own head hiding and aiming. Off goes back to the view you had. Pauses in the freecam and Ghost "
-                           "Observer, and in vehicles unless First Person In Vehicles is on. Hotkey: see Settings > Hotkeys. "
-                           "Game build 1.0.2.1 only.") +
+             ok ? i18n::tr("The game's hidden first-person view, through your character's eyes. Pauses in the "
+                           "freecam and in vehicles unless First Person In Vehicles is on. Build 1.0.2.1 only.") +
                   (ui::layer() == ui::Layer::Larp
-                      ? " " + i18n::tr("larp has its own first person (F7, and its F10 menu); use one of the two: while larp's is on, "
-                                       "this one can't turn it off.")
+                      ? " " + i18n::tr("larp has its own first person (F7): use one or the other. While larp's is "
+                                       "on, this one can't turn it off.")
                       : ui::layer() == ui::Layer::Vodka
-                      ? " " + i18n::tr("Vodka has its own first person (F7, and its F10 menu); use one of the two: while Vodka's is on, "
-                                       "this one can't turn it off.")
+                      ? " " + i18n::tr("Vodka has its own first person (F7): use one or the other. While Vodka's is "
+                                       "on, this one can't turn it off.")
+                      : ui::layer() == ui::Layer::Shadder
+                      ? " " + i18n::tr("SHADDER has its own first person (F7): use one or the other. While SHADDER's is "
+                                       "on, this one can't turn it off.")
                       : std::string())
                 : util::fmt("Not available: %s.", i18n::tr(why).c_str()),
              [] { const bool want = g_on; g_on = !want; set(want); });
     if (!ok) m.na();
     m.toggle("First Person In Vehicles", &g_inVehicles,
-             "Keep first person while you drive or ride. Off: vehicles use the normal camera and first person comes back "
+             "Stay in first person while driving or riding. Off: the normal camera in vehicles, first person again "
              "when you get out.",
              [] { saveSettings(); });
     if (!ok) m.na();
-    m.info("First Person View", "What the camera is doing: Off, First person, Paused (freecam or vehicle), or Finding camera "
-           "for a moment right after you switch it on.", [] { return i18n::tr(status()); });
+    m.info("First Person View", "What the camera is doing now: Off, First person, Paused (freecam or vehicle), or "
+           "Finding camera just after you turn it on.", [] { return i18n::tr(status()); });
     if (!ok) m.na();
+    settingsm::hotkeyRow(m, ui::Hotkey::FirstPerson, "First Person Hotkey");
 }
 
 void lab(const std::string& sub) {

@@ -105,8 +105,6 @@ int used() {
 bool capture(const Vehicle& v, Saved* out, std::string* why) {
     *out = Saved{};
     out->key = game::modelOf(v);
-    // A zero key encodes an empty slot. Never replace a saved vehicle with one.
-    if (!out->key) return false;
     const models::Model* m = models::find(models::VEHICLES, out->key);
     out->model = m ? m->name : util::fmt("0x%016llX", (unsigned long long)out->key);
     out->name = m ? models::vehicleName(*m) : out->model;
@@ -116,6 +114,15 @@ bool capture(const Vehicle& v, Saved* out, std::string* why) {
     std::vector<uint32_t> list;
     const bool fromGame = vmods::inspect(Entity(v), &in) && in.ecs && vmods::slotList(in, &list) && !list.empty();
     if (fromGame) out->kit = vmods::kit(in);
+    // 0.15.0 (#412): a car the game made on another kit than its model's own (a police car from the street): the preset it
+    // was made from, when that kit has it. Without it the kit's first preset was put on, another department's car.
+    if (fromGame && !out->preset && out->kit) {
+        const uint32_t made = vmods::preset(in);
+        const std::vector<vshop::Kit>& kits = vshop::kitsOf(out->model);  // its own kit first
+        for (size_t i = 1; i < kits.size() && made; ++i)
+            if (kits[i].kit == out->kit && std::find(kits[i].presets.begin(), kits[i].presets.end(), made) != kits[i].presets.end())
+                out->preset = made;
+    }
     if (!fromGame) list = vshop::knownSlots();
     for (uint32_t s : list) {
         const int64_t item = vshop::readSlot(v, s);
@@ -148,15 +155,13 @@ void saveInto(int slot, bool askName) {
     const Vehicle v = game::vehicle();
     if (!game::exists(v)) return util::notify("Get in the vehicle you want to save first");
     if (slot <= 0) {
-        util::Ini ini;
-        ini.load(path());
         for (int i = 1, most = slots(); i <= most && slot <= 0; ++i)
-            if (ini.get(util::fmt("slot.%d", i)).empty()) slot = i;
+            if (read(i).empty()) slot = i;
         if (slot <= 0) return util::notify("All %d slots are full: replace one, delete one, or Add More Slots", slots());
     }
     Saved s;
     std::string why;
-    if (!capture(v, &s, &why)) return util::notify("Get in the vehicle you want to save first");
+    capture(v, &s, &why);
     auto finish = [slot, why](Saved s) {
         if (!write(slot, s)) return util::notify("Couldn't write vehicles_saved.ini");
         if (!why.empty()) util::notify("Saved %s in slot %d (%s)", s.name.c_str(), slot, why.c_str());
@@ -175,7 +180,6 @@ void saveInto(int slot, bool askName) {
 void restore(const Vehicle& v, const Saved& s) {
     if (!game::exists(v)) return;
     for (int i = 0; i < 3 && game::exists(v); ++i) WAIT(0);
-    if (!game::exists(v)) return;
     // 1. The kit: its preset, else the first preset of the saved kit, when the car isn't on that kit already.
     vmods::Info in;
     uint32_t kitNow = vmods::inspect(Entity(v), &in) ? vmods::kit(in) : 0;
@@ -245,8 +249,8 @@ std::string describe(const Saved& s) {
 int g_page = -1, g_saveAs = -1, g_rename = -1, g_delete = -1;
 
 void buildPage(ui::Menu& m) {
-    m.action("Save Current Vehicle", util::fmt(i18n::tr("Saves the vehicle you're in, exactly as it is (model, version, paint, wrap, "
-             "every part, wheels and tires), into the first free slot of %d. You name it.").c_str(), slots()),
+    m.action("Save Current Vehicle", util::fmt(i18n::tr("Saves the vehicle you're in exactly as it is (paint, parts, "
+             "wheels...) in the first free slot of %d. You name it.").c_str(), slots()),
              [] { saveInto(0, true); });
     m.link("Save Current As...", g_saveAs, "Saves the vehicle you're in into a slot you pick, replacing what's there.");
     util::Ini ini;
@@ -269,11 +273,9 @@ void buildPage(ui::Menu& m) {
         m.action("Add More Slots", util::fmt(i18n::tr("10 more Saved Vehicle slots (%d now, up to %d).").c_str(), slots(), kMaxSlots), [] {
             util::Ini ini;
             ini.load(path());
-            const int next = std::min(kMaxSlots, slots() + 10);
-            ini.seti("count", next);
-            if (!ini.save(path(), kHeader)) return util::notify("Couldn't write vehicles_saved.ini");
-            g_count = next;
-            g_used = -1;
+            g_count = std::min(kMaxSlots, slots() + 10);
+            ini.seti("count", g_count);
+            ini.save(path(), kHeader);
             util::notify(i18n::tr("%d Saved Vehicle slots").c_str(), g_count);
             ui::refresh();
         });
@@ -297,7 +299,7 @@ void buildPicker(ui::Menu& m, int kind) {
                     Saved c = read(i);
                     if (c.empty() || util::trim(typed).empty()) return;
                     c.name = util::trim(typed);
-                    if (!write(i, c)) return util::notify("Couldn't write vehicles_saved.ini");
+                    write(i, c);
                     ui::refresh();
                 });
             });

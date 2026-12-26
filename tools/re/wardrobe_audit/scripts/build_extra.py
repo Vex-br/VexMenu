@@ -131,7 +131,7 @@ for r in rows:
     if it in ids or (it, r['3eaddcd7']) in seen:
         continue
     seen.add((it, r['3eaddcd7']))
-    grp = [ids[q['65121749']]['kerosene_category'] for q in rows if q['fd072ccf'] == r['fd072ccf']
+    grp = [ids[q['65121749']]['vexmenu_category'] for q in rows if q['fd072ccf'] == r['fd072ccf']
            and q['65121749'] in ids] if r['fd072ccf'] else []
     gc = collections.Counter(grp).most_common(1)
     res['kit_metaped_items'].append({

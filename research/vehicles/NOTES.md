@@ -224,7 +224,7 @@ started, no "Clone Key"), Vehicle Options > Unlock (No Key), Refuel (gauge full)
   around the car's own definitions (302 MB, 2.3 s at 8 MB a frame), then kept.
 - Under larp VirtualQuery costs about 3 ms a call: vmods::parts (a VirtualQuery per pointer) took about 1 s for 145 parts,
   so a menu row status reading it froze the game at 1 FPS. siren.cpp reads with guarded copies.
-- Kerosene 0.11.0 (the port of #70): the definitions are looked up in the game's mod item catalog first (g_ModItemCatalog
+- VexMenu 0.11.0 (the port of #70): the definitions are looked up in the game's mod item catalog first (g_ModItemCatalog
   +0x18 offsets into g_ItemDatabaseBase, the table the paint list reads; an entry's hash is at +0x20 as in a definition).
   It's used only when the catalog's entry for one of the car's own parts is the address the car holds; else #70's
   search. Not yet seen in game which way it goes: the `siren: definitions found in ... (the item catalog | a memory

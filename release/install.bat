@@ -6,10 +6,12 @@ rem  Extract the zip, then double-click this file. It finds your emulator's fold
 rem  and leaves exactly one copy of VexMenu and one of ViceHook there, so nothing runs twice.
 rem
 rem  What it does, and nothing else:
-rem   - works only in this folder and your emulator's folder: no admin rights, no internet, no registry;
+rem   - works only in this folder and your emulator's folder: no admin rights, no internet, no registry (only if you
+rem     press A: it opens the VexMenu Installer app's download page in your browser);
 rem   - copies VexMenu.asi, ViceHook.dll and the VexMenu folder (from the larp zip also
 rem     bin\xinput1_4.dll, the small loader that starts ViceHook under larp; under Vodka it goes
-rem     beside vodka.exe instead, which has no bin folder);
+rem     beside vodka.exe instead, which has no bin folder; MiniXS needs no loader: it loads
+rem     %LOCALAPPDATA%\larp\mods itself);
 rem   - moves second copies of VexMenu or ViceHook out of the mods folder (an older VexMenu.asi kept
 rem     under another name, ViceVI.asi, "ViceHook - Copy.dll", ...);
 rem   - saves everything it replaces or moves in a VexMenu-backup folder next to the mods folder
@@ -22,16 +24,43 @@ rem     backup); a layer's own SDL3.dll is never touched;
 rem   - keeps your settings, bookmarks and saved outfits (they aren't in the zip);
 rem   - remembers your larp folder in %LOCALAPPDATA%\VexMenu\installer-larp-folder.txt (Vodka's in
 rem     installer-vodka-folder.txt) for next time.
-rem  Rather do it by hand? INSTALL.txt has the steps.
+rem   - writes the version into the VexMenu folder (VexMenu\version.txt) and notes each folder it installs
+rem     into in %LOCALAPPDATA%\VexMenu\installs.txt, so update.bat finds every copy later.
+rem  Rather do it by hand? INSTALL.txt has the steps. To update later, run update.bat (in this zip, and in the
+rem  VexMenu folder of every install): it downloads the newest release and runs its install.bat for each copy.
 rem
-rem  Options (double-clicking needs none):
+rem  Double-clicked, it asks first: [A] get the VexMenu Installer app instead, [1] find the game by itself, or [2] paste the folder you start the
+rem  game from (it then works out where that emulator loads mods from).
+rem
+rem  Options (double-clicking needs none; any of them skips that first question):
 rem    install.bat victory, darner or both     which emulator (foxhound and Ocean Drive use VIctory's folder)
 rem    install.bat "D:\Games\larp"              which larp folder (larp zip)
-rem    install.bat "D:\Games\Nerr-Windows-x64"  Nerr's folder works too: VexMenu goes into its runtime folder
-rem    install.bat "D:\Games\vodka"             Vodka's folder works too (the one with vodka.exe; larp zip)
+rem    install.bat "D:\Games\Nerr-Windows-x64"  Nerr's folder works too: VexMenu goes into its runtime folder (Nerr 7:
+rem                                             runtime\vexmenu, switched on in its options.ini)
+rem    install.bat "D:\Games\vodka"             Vodka's folder works too (the one with vodka.exe; larp zip),
+rem                                             and vodka-rdna's (the same layout)
+rem    install.bat "D:\src\bandaid"             bandaid (a larp fork built from source): its folder, or
+rem                                             target\release with bandaid.exe (larp zip)
+rem    install.bat "D:\SHADDER-v10.0"          SHADDER (a larp fork): its folder, with Shadder.exe (larp zip).
+rem    install.bat "D:\larp-more-better"       larp-more-better: its folder (bin\larp.exe, larp-launcher.exe; larp zip).
+rem                                             VexMenu goes in its mods folder, which it loads itself: no loader
+rem                                             VexMenu goes in engine\mods, which SHADDER loads itself: no loader
+rem    install.bat minixs                       MiniXS (a fork of larp): %LOCALAPPDATA%\larp\mods (either zip)
+rem    install.bat "D:\DarlingLucia"            DarlingLucia: its Mods folder, switched on in its settings (either zip)
+rem    install.bat "C:\Games\GTA6"              VIctory / darner zip: the folder you start the game from (with
+rem                                             darner.exe, victory.exe, foxhound.exe or OceanDrive.exe), darner's
+rem                                             source / script folder, or a mods folder
 rem    /y          don't ask; install into what it finds (stops if that isn't clear)
 rem    /nopause    don't wait for a key at the end
+rem  For update.bat (they change nothing and print one line per copy:
+rem  VEXMENU-INSTALL|<layer>|<zip: vd, larp or any>|<what to pass to install.bat>|<mods folder>|<version>):
+rem    /list              every copy of VexMenu on this PC: found the way [1] finds the layers, plus the folders
+rem                       in installs.txt; only mods folders with VexMenu.asi in them
+rem    /which "<folder>"  the one copy a folder (or victory, darner, minixs) means; version - when VexMenu isn't there yet
 rem =================================================================================================
+rem  Paths reach a CALL as "%%NAME%%" (or through a variable, for a FOR variable or %%1), never as "%NAME%": CALL
+rem  doubles every ^ in the text it is given, but expands %%NAME%% only after that, so a folder with a ^ in its name
+rem  (C:\Games^1, pasted, dragged in or found) works as any other.
 setlocal EnableExtensions DisableDelayedExpansion
 set "VER={VERSION}"
 if "%VER:~0,1%"=="{" set "VER=dev"
@@ -46,6 +75,11 @@ set "RC=0"
 set "NOTE_SRC="
 set "VODKA="
 set "LARP="
+set "LISTMODE="
+set "REC="
+set "FIRST_T="
+set "ANYC="
+set "MORE="
 set /a NDONE=0, NMOVED=0, NC=0
 
 :args
@@ -54,15 +88,21 @@ if /i "%~1"=="/y" set "YES=1" & shift & goto args
 if /i "%~1"=="-y" set "YES=1" & shift & goto args
 if /i "%~1"=="/nopause" set "NOPAUSE=1" & shift & goto args
 if /i "%~1"=="-nopause" set "NOPAUSE=1" & shift & goto args
+if /i "%~1"=="/list" set "LISTMODE=list" & shift & goto args
+if /i "%~1"=="/which" set "LISTMODE=which" & shift & goto args
 set "WANT=%~1"
 shift
 goto args
 :args_done
+if defined LISTMODE goto list
 
 echo.
 echo  VexMenu %VER% installer
 echo  =========================
 echo.
+
+rem The copy of this file in the VexMenu folder (VexMenu\updater) is update.bat's, to find VexMenu's copies.
+for %%I in ("%SRC%") do if /i "%%~nxI"=="updater" if exist "%SRC%\..\update.bat" goto updater_copy
 
 if not exist "%SRC%\mods\VexMenu.asi" goto no_files
 if not exist "%SRC%\mods\ViceHook.dll" goto no_files
@@ -73,6 +113,26 @@ set "STAMP="
 for /f "delims=" %%T in ('powershell -NoProfile -NonInteractive -Command "Get-Date -Format yyyy-MM-dd_HHmmss" 2^>nul') do set "STAMP=%%T"
 if not defined STAMP set "STAMP=install-%RANDOM%%RANDOM%"
 
+rem MiniXS asked for by name (or by its mods folder, or the folder with MiniXS.exe): the same mods\ from either zip.
+if defined WANT call :is_minixs "%%WANT%%" && goto minixs_given
+rem DarlingLucia and VIctory Bogdy (0.15.0): from either zip too.
+rem (A name is a name, whatever folder this runs from.)
+set "NAMED="
+for %%X in (victory foxhound oceandrive darner both) do if /i "%WANT%"=="%%X" set "NAMED=1"
+if defined WANT if not defined NAMED call :is_lucia "%%WANT%%" && goto any_given
+if defined WANT if not defined NAMED call :is_bogdy "%%WANT%%" && goto any_given
+
+rem 0.15.0 (#408): the larp zip without its loader (moved, or taken by an antivirus) said it was for VIctory and darner. Only
+rem the larp zip has sdl3\.
+if not exist "%SRC%\bin\xinput1_4.dll" if exist "%SRC%\sdl3\" goto no_loader
+
+rem Double-clicked (nothing asked for on the command line): first, how to install.
+set "MODE=auto"
+set "SAID_FOR="
+if not defined WANT if not defined YES call :start_menu
+if "%MODE%"=="quit" goto cancelled
+if "%MODE%"=="app" goto get_app
+
 if exist "%SRC%\bin\xinput1_4.dll" goto larp
 
 
@@ -80,87 +140,161 @@ rem ============================================================================
 rem  VIctory, foxhound, Ocean Drive and darner: %LOCALAPPDATA%\victory\mods and %LOCALAPPDATA%\darner\mods
 rem =================================================================================================
 :vd
-echo  This zip is for VIctory, foxhound, Ocean Drive and darner.
-echo.
-set "VIC=%LOCALAPPDATA%\victory"
-set "DAR=%LOCALAPPDATA%\darner"
+if not defined SAID_FOR echo  This zip is for VIctory, foxhound, Ocean Drive, darner and DarlingLucia.
+if not defined SAID_FOR echo.
+call :homes
+set "DSRC="
+set "DEXE="
 set "DO_V="
 set "DO_D="
+set "OWNMODS="
+if "%MODE%"=="paste" goto vd_paste
+if not defined WANT goto vd_find
 if /i "%WANT%"=="victory" set "DO_V=1"
 if /i "%WANT%"=="foxhound" set "DO_V=1"
 if /i "%WANT%"=="oceandrive" set "DO_V=1"
 if /i "%WANT%"=="darner" set "DO_D=1"
 if /i "%WANT%"=="both" set "DO_V=1" & set "DO_D=1"
-if defined WANT if not defined DO_V if not defined DO_D goto vd_bad_option
-if defined WANT goto vd_go
+if defined DO_V goto vd_go
+if defined DO_D goto vd_go
+rem Not a name: a folder (install.bat "<folder>"), the same as pasting it.
+call :vd_folder "%%WANT%%"
+if "%VDF%"=="ok" goto vd_go
+if "%VDF%"=="minixs" goto minixs_given
+if "%VDF%"=="any" goto any_given
+if "%VDF%"=="stop" set "RC=1" & goto end
+echo  Options: victory, darner, both, minixs, or a folder (the one you start the game from).
+set "RC=1"
+goto end
 
+rem ---- [1] Find it: the emulators' own folders in %LOCALAPPDATA% (darner's home) -----------------------------
+:vd_find
+echo  Looking for VIctory, foxhound, Ocean Drive and darner...
+echo.
 set "HAVE_V="
 set "HAVE_D="
 if exist "%VIC%\" set "HAVE_V=1"
 if exist "%DAR%\" set "HAVE_D=1"
+call :lucia_found
+call :lucia_scan
+if %NC%==0 goto vd_find_two
+rem /y keeps to VIctory's and darner's folders when they are there, as before.
+if defined YES if defined HAVE_V goto vd_find_two
+if defined YES if defined HAVE_D goto vd_find_two
+if defined HAVE_V call :add_cand "%%VIC%%\mods"
+if defined HAVE_D call :add_cand "%%DAR%%\mods"
+if %NC%==1 goto larp_found_one
+goto larp_choose
+:vd_find_two
 if defined HAVE_V if defined HAVE_D goto vd_both
 if defined HAVE_V goto vd_only_v
 if defined HAVE_D goto vd_only_d
 goto vd_none
 
 :vd_both
-echo  Found both emulators' folders:
+echo  Found both:
 echo    [1] VIctory, foxhound or Ocean Drive:  "%VIC%\mods"
 echo    [2] darner:                            "%DAR%\mods"
 echo    [3] both
+echo    [P] another folder (paste it)
 if defined YES set "DO_V=1" & set "DO_D=1" & goto vd_go
-choice /c 123Q /n /m " Install into which? Press 1, 2 or 3 (Q quits): "
-if errorlevel 4 goto cancelled
+choice /c 123PQ /n /m " Install into which? Press 1, 2, 3 or P (Q quits): "
+if errorlevel 5 goto cancelled
+if errorlevel 4 goto vd_paste
 if errorlevel 3 set "DO_V=1" & set "DO_D=1" & goto vd_go
 if errorlevel 2 set "DO_D=1" & goto vd_go
 set "DO_V=1"
 goto vd_go
 
 :vd_only_v
-echo  Found VIctory's folder (foxhound and Ocean Drive use it too):
+echo  Found VIctory's mods folder (foxhound and Ocean Drive load mods from it too):
 echo    "%VIC%\mods"
 if defined YES set "DO_V=1" & goto vd_go
-choice /c YDQ /n /m " Install there? Y = yes, D = darner instead, Q = quit: "
-if errorlevel 3 goto cancelled
+choice /c YDPQ /n /m " Install there? Y = yes, D = darner instead, P = paste another folder, Q = quit: "
+if errorlevel 4 goto cancelled
+if errorlevel 3 goto vd_paste
 if errorlevel 2 set "DO_D=1" & goto vd_go
 set "DO_V=1"
 goto vd_go
 
 :vd_only_d
-echo  Found darner's folder:
+echo  Found darner's mods folder (darner.exe loads mods from it, wherever darner.exe is):
 echo    "%DAR%\mods"
 if defined YES set "DO_D=1" & goto vd_go
-choice /c YVQ /n /m " Install there? Y = yes, V = VIctory / foxhound / Ocean Drive instead, Q = quit: "
-if errorlevel 3 goto cancelled
+choice /c YVPQ /n /m " Install there? Y = yes, V = VIctory / foxhound / Ocean Drive instead, P = paste another folder, Q = quit: "
+if errorlevel 4 goto cancelled
+if errorlevel 3 goto vd_paste
 if errorlevel 2 set "DO_V=1" & goto vd_go
 set "DO_D=1"
 goto vd_go
 
 :vd_none
-echo  There's no VIctory or darner folder in "%LOCALAPPDATA%" yet.
-echo  Start your emulator once so it makes its folder, or choose one below to make its mods folder now.
-echo  Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr or Vodka? Download the larp zip instead.
+echo  Couldn't find VIctory's or darner's folder in "%LOCALAPPDATA%" yet (an emulator makes it the
+echo  first time it runs).
+echo  Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, bandaid or SHADDER?
+echo  Download the larp zip instead.
+echo  Playing under MiniXS? Run:  install.bat minixs
+echo  Playing under DarlingLucia? Start it once, close it, then run this again (or press P and show its folder).
 if defined YES set "RC=1" & goto end
-echo    [1] VIctory, foxhound or Ocean Drive
-echo    [2] darner
-choice /c 12Q /n /m " Make the mods folder for which? Press 1 or 2 (Q quits): "
-if errorlevel 3 goto cancelled
+echo    [1] make VIctory's mods folder now (VIctory, foxhound, Ocean Drive)
+echo    [2] make darner's mods folder now
+echo    [P] paste the folder you start the game from
+choice /c 12PQ /n /m " Press 1, 2 or P (Q quits): "
+if errorlevel 4 goto cancelled
+if errorlevel 3 goto vd_paste
 if errorlevel 2 set "DO_D=1" & goto vd_go
 set "DO_V=1"
 goto vd_go
 
-:vd_bad_option
-echo  "%WANT%" isn't an option for this zip. Use victory, darner or both.
-echo  For larp (CNF), GIMZZY's larp build, larp-amd, Nerr or Vodka, download the larp zip: it has its own install.bat.
-set "RC=1"
-goto end
+rem ---- [2] Paste the folder ------------------------------------------------------------------------------------
+:vd_paste
+echo.
+echo  Drag the file you start the game with onto this window, then press Enter: darner.exe,
+echo  OceanDrive.exe, victory.exe, foxhound.exe or DarlingLucia Launcher.exe. Or paste the folder it is in:
+echo.
+echo    darner                          the folder with darner.exe in it
+echo                                    for example: C:\Games\GTA6
+echo    VIctory, foxhound, Ocean Drive  the folder with victory.exe, foxhound.exe or OceanDrive.exe in it
+echo    a mods folder                   if you know which one your emulator loads, for example:
+echo                                    %DAR%\mods
+echo.
+echo  How: open the folder in File Explorer, click the address bar at the top (it shows the folder's
+echo  path), press Ctrl+C, then click in this window, press Ctrl+V (or right-click) and press Enter.
+echo  Nothing is changed until you press Enter. An empty line quits.
+echo.
+set "P="
+set /p "P= File or folder: "
+if not defined P goto cancelled
+set "P=%P:"=%"
+if defined P for /f "tokens=* delims= " %%A in ("%P%") do set "P=%%A"
+if not defined P goto cancelled
+echo.
+call :is_minixs "%%P%%" && goto minixs_given
+call :vd_folder "%%P%%"
+if "%VDF%"=="ok" goto vd_go
+if "%VDF%"=="minixs" goto minixs_given
+if "%VDF%"=="any" goto any_given
+if "%VDF%"=="stop" set "RC=1" & goto end
+goto vd_paste
 
 :vd_go
-call :wait_closed victory.exe darner.exe
+call :wait_closed victory.exe foxhound.exe OceanDrive.exe darner.exe
 if "%RC%"=="1" goto end
-if defined DO_V call :install_mods "%VIC%\mods" "VIctory / foxhound / Ocean Drive" "%VIC%" "F7"
+set "REC=VIctory / foxhound / Ocean Drive|vd|victory"
+if defined DO_V call :install_mods "%%VIC%%\mods" "VIctory / foxhound / Ocean Drive" "%%VIC%%" "F7"
 if "%RC%"=="1" goto finish
-if defined DO_D call :install_mods "%DAR%\mods" "darner" "%DAR%" "F6 (darner keeps F7 for itself)"
+if defined DO_D call :install_darner
+if "%RC%"=="1" goto finish
+set "REC=mods folder|vd|%OWNMODS%"
+if defined OWNMODS call :install_mods "%%OWNMODS%%" "The mods folder you named" "%%OWNMODS%%\.." "F7 (F6 under darner)"
+goto finish
+
+:minixs_given
+call :install_minixs
+goto finish
+
+:any_given
+call :install_any "%%ANYC%%"
 goto finish
 
 
@@ -172,15 +306,20 @@ rem  bin\xinput1_4.dll goes beside vodka.exe, mods\ next to it (:install_vodka)
 rem  LARP is the folder found, whichever of these it is; :kind says which.
 rem =================================================================================================
 :larp
-echo  This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr and Vodka.
-echo.
+if not defined SAID_FOR echo  This zip is for larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid, SHADDER and DarlingLucia.
+if not defined SAID_FOR echo.
+if "%MODE%"=="paste" goto larp_ask
 if defined WANT goto larp_given
 rem Extracted into larp's or Vodka's folder, or into a folder inside it?
-call :is_larp "%SRC%" && goto larp_here
-call :is_larp "%SRC%\.." && goto larp_here
-call :is_vodka "%SRC%" && goto larp_here_vodka
-call :is_vodka "%SRC%\.." && goto larp_here_vodka
-echo  Looking for larp, Nerr and Vodka...
+call :is_larp "%%SRC%%" && goto larp_here
+call :is_larp "%%SRC%%\.." && goto larp_here
+call :is_vodka "%%SRC%%" && goto larp_here_vodka
+call :is_vodka "%%SRC%%\.." && goto larp_here_vodka
+call :is_shadder "%%SRC%%" && goto larp_here_shadder
+call :is_shadder "%%SRC%%\.." && goto larp_here_shadder
+echo  Looking for larp, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid, SHADDER and DarlingLucia...
+call :minixs_found
+call :lucia_found
 call :larp_running
 call :vodka_running
 call :larp_remembered
@@ -193,26 +332,38 @@ if %NC%==1 goto larp_found_one
 goto larp_choose
 
 :larp_given
-call :is_larp "%WANT%" && goto larp_go
-call :is_vodka "%WANT%" && goto larp_given_vodka
-echo  "%WANT%" isn't larp's or Vodka's folder: there's no bin\larp.exe (runtime\bin\larp.exe for Nerr)
-echo  or vodka.exe in it.
+call :file_dir WANT
+call :is_larp "%%WANT%%" && goto larp_go
+call :is_vodka "%%WANT%%" && goto larp_given_vodka
+call :is_bandaid "%%WANT%%" && goto larp_given_bandaid
+call :is_shadder "%%WANT%%" && goto larp_given_shadder
+echo  "%WANT%" isn't larp's, Vodka's, bandaid's or SHADDER's folder: there's no bin\larp.exe (runtime\bin\larp.exe
+echo  for Nerr), vodka.exe, target\release\bandaid.exe or Shadder.exe in it. For MiniXS, run:  install.bat minixs
 set "RC=1"
 goto end
 :larp_given_vodka
 set "LARP=%VODKA%"
 goto larp_go
+:larp_given_bandaid
+set "LARP=%BANDAID%"
+goto larp_go
+:larp_given_shadder
+set "LARP=%SHADDER%"
+goto larp_go
 
 :larp_here_vodka
 set "LARP=%VODKA%"
+goto larp_here
+:larp_here_shadder
+set "LARP=%SHADDER%"
 :larp_here
-call :kind "%LARP%"
+call :kind "%%LARP%%"
 echo  This zip was extracted into %KIND%'s folder:
 goto larp_confirm
 
 :larp_found_one
 call set "LARP=%%CAND1%%"
-call :kind "%LARP%"
+call :kind "%%LARP%%"
 echo  Found %KIND%:
 
 :larp_confirm
@@ -220,12 +371,15 @@ echo    "%LARP%"
 if defined YES goto larp_go
 choice /c YNQ /n /m " Install there? Y = yes, N = another folder, Q = quit: "
 if errorlevel 3 goto cancelled
+if errorlevel 2 if defined DAR goto vd_paste
 if errorlevel 2 goto larp_ask
 goto larp_go
 
 :larp_none
-echo  Couldn't find larp's, Nerr's or Vodka's folder by itself.
+echo  Couldn't find a folder of larp, Nerr, Vodka, MiniXS, bandaid, SHADDER or DarlingLucia by itself.
 if defined YES set "RC=1" & goto end
+echo  Easiest: open your emulator's launcher or start the game, then run install.bat again and press 1
+echo  (a running emulator is found by itself). Or show it where your game is:
 goto larp_ask
 
 :larp_choose
@@ -237,43 +391,79 @@ set /a I=0
 set /a I+=1
 if %I% GTR %NN% goto larp_choose_ask
 call set "P=%%CAND%I%%%"
-call :kind "%P%"
+call :kind "%%P%%"
 echo    [%I%] %KIND%: "%P%"
 goto larp_choose_list
 :larp_choose_ask
 if defined YES goto larp_too_many
+set /a NMORE=NC-NN
+if %NMORE% GTR 0 echo    ... and %NMORE% more ([A] installs into those too; [O] to name one)
 echo    [A] all of them   [O] another folder   [Q] quit
 set "KEYS=123456789"
 call set "KEYS=%%KEYS:~0,%NN%%%"
 choice /c %KEYS%AOQ /n /m " Install into which? "
 set /a PICK=%ERRORLEVEL%
+if %PICK% LSS 1 goto cancelled
 set /a K_ALL=NN+1, K_OTHER=NN+2
 if %PICK% GTR %K_OTHER% goto cancelled
+if %PICK%==%K_OTHER% if defined DAR goto vd_paste
 if %PICK%==%K_OTHER% goto larp_ask
 if %PICK%==%K_ALL% goto larp_all
 call set "LARP=%%CAND%PICK%%%"
 goto larp_go
 
 :larp_too_many
-echo  Name the folder to use:  install.bat /y "D:\path\to\larp"   (or Nerr's, or Vodka's)
+echo  Name the one to use:  install.bat /y "D:\path\to\its folder"   (or: victory, darner, minixs)
 set "RC=1"
 goto end
 
 :larp_ask
 echo.
-echo  Drag the folder onto this window (or paste its path), then press Enter:
-echo    larp: the folder with series-x.cmd (play.cmd in GIMZZY's build) and a "bin" folder;
-echo    Nerr: the Nerr-Windows-x64 folder (the one with Nerr Launcher.exe);
-echo    Vodka: the folder with vodka.exe and vodka-launcher.exe (or vodka.exe itself).
-echo  Leave it empty and press Enter to quit.
+echo  Drag the file you start the game with onto this window, then press Enter: its launcher
+echo  (vodka-launcher.exe, larp-launcher.exe, Nerr.exe, Shadder.exe), larp.exe or vodka.exe, or
+echo  series-x.cmd / play.cmd. Or paste the folder it is in:
+echo.
+echo    larp, GIMZZY's build, larp-amd,  the folder with a "bin" folder and series-x.cmd
+echo    larp-more-better                 (larp-launcher.exe in larp-more-better)
+echo                                     (play.cmd in GIMZZY's build)
+echo    Nerr                             its folder (with Nerr.exe or Nerr Launcher.exe)
+echo    Vodka                            the folder with vodka.exe and vodka-launcher.exe
+echo    MiniXS                           the folder with MiniXS.exe, or just type: minixs
+echo    bandaid                          its folder (the one with series-x.cmd and target)
+echo    SHADDER                          the folder with Shadder.exe (and its engine folder)
+echo    DarlingLucia                     the folder with DarlingLucia Launcher.exe
+echo.
+echo  How: open the folder in File Explorer, click the address bar at the top (it shows the folder's
+echo  path), press Ctrl+C, then click in this window, press Ctrl+V (or right-click) and press Enter.
+echo  Nothing is changed until you press Enter. An empty line quits.
+echo.
 set "P="
-set /p "P= Folder: "
+set /p "P= File or folder: "
 if not defined P goto cancelled
 set "P=%P:"=%"
+if defined P for /f "tokens=* delims= " %%A in ("%P%") do set "P=%%A"
 if not defined P goto cancelled
-call :is_larp "%P%" && goto larp_go
-call :is_vodka "%P%" && goto larp_given_vodka
-echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr) or vodka.exe in "%P%".
+echo.
+call :is_minixs "%%P%%" && goto minixs_given
+call :is_lucia "%%P%%" && goto any_given
+call :is_bogdy "%%P%%" && goto any_given
+rem A file dragged in (a launcher, larp.exe, vodka.exe, series-x.cmd, play.cmd): the folder it is in.
+call :file_dir P
+call :is_larp "%%P%%" && goto larp_go
+call :is_vodka "%%P%%" && goto larp_given_vodka
+call :is_bandaid "%%P%%" && goto larp_given_bandaid
+call :is_shadder "%%P%%" && goto larp_given_shadder
+rem A darner or VIctory folder: the other zip.
+set "OTHERZIP="
+if exist "%P%\darner*.exe" set "OTHERZIP=1"
+for %%X in (victory foxhound oceandrive) do if exist "%P%\%%X*.exe" set "OTHERZIP=1"
+if defined OTHERZIP echo  That's darner's, VIctory's, foxhound's or Ocean Drive's folder. Those need the other download,
+if defined OTHERZIP echo  VexMenu-%VER%-victory-darner.zip: extract it and run its install.bat.
+if defined OTHERZIP set "RC=1" & goto end
+echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr), vodka.exe, MiniXS.exe,
+echo  target\release\bandaid.exe or Shadder.exe in "%P%".
+echo  Paste the folder you start the game from.
+echo.
 goto larp_ask
 
 :larp_all
@@ -282,13 +472,27 @@ set /a J=0
 set /a J+=1
 if %J% GTR %NC% goto finish
 call set "LARP=%%CAND%J%%%"
-call :install_any "%LARP%"
+call :deps_folder "%%LARP%%"
+call :install_any "%%LARP%%"
 if "%RC%"=="1" goto finish
 goto larp_all_next
 
 :larp_go
-call :install_any "%LARP%"
+call :deps_folder "%%LARP%%"
+call :install_any "%%LARP%%"
 goto finish
+
+rem ---- A Vodka built from source (older Americas Launchers did that): target\release\deps is the compiler's folder, with a
+rem      copy of the program that is never played (#359). The one played is a folder up. -------------------------------
+:deps_folder
+set "DF=%~f1"
+if /i not "%DF:~-20%"=="\target\release\deps" exit /b 0
+for %%I in ("%DF%\..") do set "DF=%%~fI"
+call :is_vodka "%%DF%%" || exit /b 0
+set "LARP=%VODKA%"
+echo  That folder is the compiler's own; the game is played from the one above it:
+echo    "%LARP%"
+exit /b 0
 
 
 rem =================================================================================================
@@ -301,7 +505,15 @@ if %NDONE%==0 goto finish_nothing
 echo  Done: VexMenu %VER% is installed.
 if %NMOVED% GTR 0 echo  Extra copies moved out so nothing runs twice: %NMOVED% (they're in the VexMenu-backup folder).
 if defined NOTE_SRC echo  You extracted the zip into the mods folder. Nothing loads from it there: you can delete "%SRC%" now.
-echo  Start the game: a message says "VexMenu ... ready". Controls and help: INSTALL.txt
+if defined MORE goto finish_more
+echo  Start the game: a message says "VexMenu ... ready". Controls and help: INSTALL.txt, https://github.com/Vex-br/VexMenu
+if defined FIRST_T if exist "%FIRST_T%\VexMenu\update.bat" echo  To update later, run update.bat: "%FIRST_T%\VexMenu\update.bat"
+goto end
+
+:finish_more
+if defined VEXMENU_MORE_FILE > "%VEXMENU_MORE_FILE%" echo 1
+echo.
+echo  Not finished yet: do what it says above at ONE MORE STEP. Until then VexMenu doesn't start there.
 goto end
 
 :finish_nothing
@@ -310,7 +522,18 @@ goto end
 
 :finish_failed
 echo  The install stopped. Files changed so far were saved in the VexMenu-backup folder named above.
-echo  INSTALL.txt shows how to install by hand.
+echo  INSTALL.txt shows how to install by hand. Help: https://github.com/Vex-br/VexMenu/issues
+goto end
+
+rem ---- [A] The VexMenu Installer app (github.com/ACDevkit/VexMenu-Installer): its download page opens in the browser.
+rem      Nothing is downloaded or changed from here. VEXMENU_TEST_NO_BROWSER: tests only. -------------------------
+:get_app
+set "APP_URL=https://github.com/Vex-br/VexMenu/releases"
+if not defined VEXMENU_TEST_NO_BROWSER start "" "%APP_URL%"
+echo.
+echo  Opening the download page in your browser. If it doesn't open, go to:
+echo    %APP_URL%
+echo  Download VexMenu-Installer.exe there and open it. You can close this window: nothing was changed.
 goto end
 
 :no_files
@@ -320,9 +543,27 @@ echo  extracted folder. Running it from inside the zip doesn't work.
 set "RC=1"
 goto end
 
+:no_loader
+echo  This zip is for larp (CNF), Vodka and the other larp builds, but a file is missing from it:
+echo    bin\xinput1_4.dll   (it starts VexMenu with the game)
+echo.
+echo  Nothing was installed. The file may have been moved, or removed by your antivirus (in Windows Security, look under
+echo  Virus and threat protection, Protection history). Extract the whole zip again, look if the file is in the bin
+echo  folder, then run install.bat from there.
+echo  Only trust a zip from github.com/Vex-br/VexMenu.
+set "RC=1"
+goto end
+
 :cancelled
 echo.
 echo  Cancelled. Nothing was changed.
+goto end
+
+:updater_copy
+echo  This copy of install.bat is the one update.bat uses to find VexMenu on this PC.
+echo  To update VexMenu, run update.bat in the VexMenu folder (one folder up). To install, run
+echo  install.bat from the extracted zip.
+set "RC=1"
 goto end
 
 :end
@@ -332,8 +573,169 @@ endlocal & exit /b %RC%
 
 
 rem =================================================================================================
+rem  For update.bat: /list (every copy of VexMenu on this PC) and /which "<folder>" (the copy a folder means).
+rem  Nothing is changed. One line per copy, from :list_print. The layers are found as [1] finds them.
+rem =================================================================================================
+:list
+call :homes
+set /a NL=0
+if /i "%LISTMODE%"=="which" goto which
+call :minixs_found
+call :lucia_found
+call :larp_running
+call :vodka_running
+call :larp_remembered
+call :vodka_remembered
+call :vodka_launcher_config
+call :larp_scan
+call :list_add "VIctory / foxhound / Ocean Drive" vd victory "%%VIC%%\mods"
+call :list_add darner vd darner "%%DAR%%\mods"
+set /a I=0
+:list_cands
+set /a I+=1
+if %I% GTR %NC% goto list_print
+call set "P=%%CAND%I%%%"
+call :kind "%%P%%"
+if "%KIND%"=="MiniXS" call :list_add MiniXS any minixs "%%P%%" & goto list_cands
+if "%KIND%"=="SHADDER" call :list_add SHADDER larp "%%P%%" "%%P%%\engine\mods" & goto list_cands
+if "%KIND%"=="Nerr 7" call :list_add "Nerr 7" larp "%%P%%" "%%P%%\vexmenu" & goto list_cands
+if "%KIND%"=="VIctory Bogdy" call :list_add "VIctory Bogdy" any "%%P%%" "%%P%%\mods" & goto list_cands
+if "%KIND%"=="DarlingLucia" call :lucia_paths "%%P%%"
+if "%KIND%"=="DarlingLucia" if defined LBAD goto list_cands
+if "%KIND%"=="DarlingLucia" call :list_add DarlingLucia any "%%P%%" "%%LMODS%%" & goto list_cands
+call :list_add "%%KIND%%" larp "%%P%%" "%%P%%\mods"
+goto list_cands
+
+:which
+set "KS_WHICH=1"
+if not defined WANT set "RC=1" & goto list_end
+set "W=%WANT%"
+if "%W:~-1%"=="\" set "W=%W:~0,-1%"
+rem The names install.bat takes work here too.
+for %%X in (victory foxhound oceandrive) do if /i "%W%"=="%%X" call :list_add "VIctory / foxhound / Ocean Drive" vd victory "%%VIC%%\mods" & goto list_print
+if /i "%W%"=="darner" call :list_add darner vd darner "%%DAR%%\mods" & goto list_print
+call :is_minixs "%%W%%" && call :list_add MiniXS any minixs "%%LOCALAPPDATA%%\larp\mods" && goto list_print
+call :is_lucia "%%W%%" && call :lucia_paths "%%ANYC%%" && if defined LBAD (set "RC=1" & goto list_end) else call :list_add DarlingLucia any "%%ANYC%%" "%%LMODS%%" && goto list_print
+call :is_bogdy "%%W%%" && call :list_add "VIctory Bogdy" any "%%ANYC%%" "%%ANYC%%\mods" && goto list_print
+rem A layer's mods folder named: the layer's folder (larp, Nerr's runtime, Vodka, bandaid).
+set "WP="
+for %%I in ("%W%") do if /i "%%~nxI"=="mods" set "WP=%%~dpI"
+for %%I in ("%W%") do if /i "%%~nxI"=="vexmenu" if exist "%%~dpIbin\hustler_game.dll" if exist "%%~dpI..\Nerr.exe" set "WP=%%~dpI"
+if defined WP set "WP=%WP:~0,-1%"
+if defined WP call :which_layer "%%WP%%" && goto list_print
+if defined WP call :is_shadder "%%WP%%\.." && call :which_shadder && goto list_print
+call :which_layer "%%W%%" && goto list_print
+set "DO_V="
+set "DO_D="
+set "OWNMODS="
+call :vd_folder "%%W%%" >nul
+if not "%VDF%"=="ok" set "RC=1" & goto list_end
+if defined DO_V call :list_add "VIctory / foxhound / Ocean Drive" vd victory "%%VIC%%\mods"
+if defined DO_D call :list_add darner vd darner "%%DAR%%\mods"
+if defined OWNMODS call :list_add "mods folder" vd "%%OWNMODS%%" "%%OWNMODS%%"
+goto list_print
+
+:which_layer
+set "KS_WL=%~1"
+call :is_larp "%%KS_WL%%" && goto which_larp
+call :is_vodka "%%KS_WL%%" && goto which_vodka
+call :is_bandaid "%%KS_WL%%" && goto which_bandaid
+call :is_shadder "%%KS_WL%%" && goto which_shadder
+exit /b 1
+:which_larp
+call :kind "%%LARP%%"
+if "%KIND%"=="Nerr 7" call :list_add "Nerr 7" larp "%%LARP%%" "%%LARP%%\vexmenu" & exit /b 0
+call :list_add "%%KIND%%" larp "%%LARP%%" "%%LARP%%\mods"
+exit /b 0
+:which_vodka
+call :kind "%%VODKA%%"
+call :list_add "%%KIND%%" larp "%%VODKA%%" "%%VODKA%%\mods"
+exit /b 0
+:which_bandaid
+call :kind "%%BANDAID%%"
+call :list_add "%%KIND%%" larp "%%BANDAID%%" "%%BANDAID%%\mods"
+exit /b 0
+:which_shadder
+call :list_add SHADDER larp "%%SHADDER%%" "%%SHADDER%%\engine\mods"
+exit /b 0
+
+:list_add
+set /a NL+=1
+set "KSL%NL%=%~1|%~2|%~3|%~4"
+exit /b 0
+
+:list_print
+powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference='SilentlyContinue'; function KV($a) { $t=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($a)); $m=[regex]::Match($t,'VEXMENU-VERSION:([0-9A-Za-z.+-]+):'); if ($m.Success) { return $m.Groups[1].Value }; $m=[regex]::Match($t,'\x00v(\d+\.\d+\.\d+(?:-[A-Za-z]+\d*)?)\x00'); if ($m.Success) { return $m.Groups[1].Value }; $v=Join-Path (Split-Path -Parent $a) 'VexMenu\version.txt'; if (Test-Path -LiteralPath $v) { $x=Get-Content -LiteralPath $v -TotalCount 1; if ($x) { return ([string]$x).Trim() } }; '?' }; $rows=New-Object Collections.Generic.List[string]; foreach ($e in (Get-ChildItem env: | Where-Object { $_.Name -match '^KSL\d+$' } | Sort-Object { [int]$_.Name.Substring(3) })) { $rows.Add([string]$e.Value) }; $f=Join-Path $env:LOCALAPPDATA 'VexMenu\installs.txt'; if (-not $env:KS_WHICH -and (Test-Path -LiteralPath $f)) { foreach ($l in [IO.File]::ReadAllLines($f)) { $rows.Add($l) } }; $seen=@{}; foreach ($r in $rows) { $p=$r.Split('|'); if ($p.Count -ne 4 -or -not $p[3].Trim()) { continue }; $m=[IO.Path]::GetFullPath($p[3].Trim()).TrimEnd('\'); $k=$m.ToLowerInvariant(); if ($seen.ContainsKey($k)) { continue }; $seen[$k]=1; $a=Join-Path $m 'VexMenu.asi'; $v='-'; if (Test-Path -LiteralPath $a -PathType Leaf) { $v=KV $a } elseif ($p[0] -eq 'SHADDER' -and (Test-Path -LiteralPath (Join-Path $m 'VexMenu\version.txt'))) { $v='?' } elseif (-not $env:KS_WHICH) { continue }; 'VEXMENU-INSTALL|'+$p[0]+'|'+$p[1]+'|'+$p[2]+'|'+$m+'|'+$v }" 2>nul
+:list_end
+endlocal & exit /b %RC%
+
+
+rem =================================================================================================
 rem  Subroutines
 rem =================================================================================================
+
+rem ---- The emulators' homes. VIC: VIctory's (foxhound and Ocean Drive use it too). DAR: darner's mods folder is in
+rem      %LOCALAPPDATA%\darner, wherever darner.exe is and whatever home is picked (read in v2026.12.24.04). DHOME: its
+rem      home, with darner-settings.txt: that folder, or the DARNER FOLDER picked in darner's F1 menu (DARNER_HOME= in
+rem      %LOCALAPPDATA%\darner\folders.txt), or DARNER_HOME set in Windows, which wins. Until 0.15.0 VexMenu went into
+rem      DHOME's mods, which darner no longer reads: :darner_old takes that copy out. ----------------------------------
+:homes
+set "VIC=%LOCALAPPDATA%\victory"
+set "DAR=%LOCALAPPDATA%\darner"
+set "DPICK="
+if exist "%LOCALAPPDATA%\darner\folders.txt" for /f "usebackq tokens=1,* delims==" %%A in ("%LOCALAPPDATA%\darner\folders.txt") do if /i "%%A"=="DARNER_HOME" set "DPICK=%%B"
+set "DHOME=%DAR%"
+if defined DPICK set "DHOME=%DPICK:"=%"
+if defined DARNER_HOME set "DHOME=%DARNER_HOME:"=%"
+if "%DHOME:~-1%"=="\" set "DHOME=%DHOME:~0,-1%"
+exit /b 0
+
+rem ---- darner, into %LOCALAPPDATA%\darner\mods. It reads three mods folders, and a file name it has already loaded is
+rem      skipped: the folder above darner.exe's, darner.exe's own (DEXE, when it was given), then this one. So a VexMenu in
+rem      one of the first two is the one that runs: it is updated where it is, with its settings and addons. The same for one
+rem      in a picked home (DHOME), which only v2026.12.08.01 and older read. Nothing is moved: the update.bat that
+rem      runs this may be in one of them. -------------------------------------------------------------------------------
+:install_darner
+if /i "%DHOME%"=="%DAR%" goto id_main
+if exist "%DAR%\mods\VexMenu\" goto id_main
+if not exist "%DHOME%\mods\VexMenu\" goto id_main
+xcopy /e /i /q /y "%DHOME%\mods\VexMenu" "%DAR%\mods\VexMenu" >nul 2>&1 || goto id_half
+if exist "%DHOME%\mods\ViceHook.ini" if not exist "%DAR%\mods\ViceHook.ini" copy /y "%DHOME%\mods\ViceHook.ini" "%DAR%\mods\ViceHook.ini" >nul 2>&1
+echo.
+echo  Your settings from "%DHOME%\mods" are copied: darner reads mods from "%DAR%\mods" now.
+goto id_main
+:id_half
+rd /s /q "%DAR%\mods\VexMenu" 2>nul
+goto im_copy_failed
+:id_main
+set "REC=darner|vd|darner"
+call :install_mods "%%DAR%%\mods" "darner" "%%DAR%%" "F6 (darner keeps F7 for itself)"
+if "%RC%"=="1" exit /b 1
+call :darner_mods "%%DHOME%%" "%%DAR%%\VexMenu-backup\%%STAMP%%"
+if defined DSRC call :darner_mods "%%DSRC%%" "%%DAR%%\VexMenu-backup\%%STAMP%%\script-folder"
+if defined DEXE for %%I in ("%DEXE%\..") do set "KS_F=%%~fI\mods" & call :darner_other "%%KS_F%%" "%%DEXE%%" "darner loads this one first"
+if defined DEXE set "KS_F=%DEXE%\mods" & call :darner_other "%%KS_F%%" "%%DEXE%%" "darner loads this one first"
+if /i not "%DHOME%"=="%DAR%" set "KS_F=%DHOME%\mods" & call :darner_other "%%KS_F%%" "%%DHOME%%" "only older versions of darner read it"
+if "%RC%"=="1" exit /b 1
+exit /b 0
+:darner_other
+if "%RC%"=="1" exit /b 1
+if /i "%~1"=="%DAR%\mods" exit /b 0
+if /i "%~1"=="%SRC%\mods" exit /b 0
+if not exist "%~1\VexMenu.asi" exit /b 0
+set "REC=darner|vd|%~f2"
+rem Another emulator's too (its program is beside darner.exe)? Its own note in installs.txt stays.
+for %%X in (vodka.exe vodka-continued.exe tequila.exe victory-amd.exe) do if exist "%~1\..\%%X" set "REC="
+call :install_mods "%%~1" "darner, the copy that was there (%%~3)" "%%~1\.." ""
+exit /b
+
+rem ---- Note a folder just installed into in %LOCALAPPDATA%\VexMenu\installs.txt (REC: layer|zip|what to pass to
+rem      install.bat; %1 the mods folder), one line per mods folder, for update.bat ------------------------------------
+:remember
+set "KS_REC=%REC%|%~f1"
+powershell -NoProfile -NonInteractive -Command "try { $d=Join-Path $env:LOCALAPPDATA 'VexMenu'; $f=Join-Path $d 'installs.txt'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $new=$env:KS_REC; $m=$new.Split('|')[3]; $keep=@(); if (Test-Path -LiteralPath $f) { $keep=@([IO.File]::ReadAllLines($f) | Where-Object { $_.Trim() -and ($_.Split('|').Count -eq 4) -and ($_.Split('|')[3] -ne $m) }) }; [IO.File]::WriteAllLines($f, [string[]]($keep + $new)) } catch {}" >nul 2>&1
+set "KS_REC="
+exit /b 0
 
 rem ---- Install into one mods folder ---------------------------------------------------------------
 rem %1 the mods folder   %2 what it's for   %3 the folder VexMenu-backup goes in   %4 the menu key, or ""
@@ -348,31 +750,27 @@ set "SAME="
 if /i "%T%"=="%SRC%\mods" set "SAME=1"
 if not exist "%T%\" mkdir "%T%" 2>nul
 if not exist "%T%\" goto im_cant_make
-call :in_use "%T%\ViceHook.dll" && goto im_in_use
-call :in_use "%T%\VexMenu.asi" && goto im_in_use
-call :in_use "%T%\Kerosene.asi" && goto im_in_use
+call :in_use "%%T%%\ViceHook.dll" && goto im_in_use
+call :in_use "%%T%%\VexMenu.asi" && goto im_in_use
 rem Second copies of VexMenu: any other .asi with VexMenu's code in it. ViceHook loads every .asi in
 rem this folder, so each one would run VexMenu again.
-for %%F in ("%T%\*.asi") do call :check_asi "%%~fF"
+for %%F in ("%T%\*.asi") do set "KS_F=%%~fF" & call :check_asi "%%KS_F%%"
 if "%RC%"=="1" exit /b 1
 rem Second copies of ViceHook: the emulator loads every .dll here, and each ViceHook loads the plugins again.
-for %%F in ("%T%\*.dll") do call :check_dll "%%~fF"
+for %%F in ("%T%\*.dll") do set "KS_F=%%~fF" & call :check_dll "%%KS_F%%"
 if "%RC%"=="1" exit /b 1
 rem The zip's mods folder copied into the mods folder (mods\mods): nothing in it loads, but it's a second copy.
-if exist "%T%\mods\VexMenu.asi" if /i not "%T%\mods"=="%SRC%\mods" call :to_backup "%T%\mods" "a second copy in mods\mods"
+if exist "%T%\mods\VexMenu.asi" if /i not "%T%\mods"=="%SRC%\mods" call :to_backup "%%T%%\mods" "a second copy in mods\mods"
 if "%RC%"=="1" exit /b 1
-for /d %%D in ("%T%\VexMenu-*") do call :stray_zip "%%~fD"
+for /d %%D in ("%T%\VexMenu-*") do set "KS_F=%%~fD" & call :stray_zip "%%KS_F%%"
 if defined SAME goto im_check
 rem Save what gets replaced, then copy.
-call :save_file "%T%\VexMenu.asi" "%SRC%\mods\VexMenu.asi"
+call :save_file "%%T%%\VexMenu.asi" "%%SRC%%\mods\VexMenu.asi"
 if "%RC%"=="1" exit /b 1
-call :save_file "%T%\ViceHook.dll" "%SRC%\mods\ViceHook.dll"
+call :save_file "%%T%%\ViceHook.dll" "%%SRC%%\mods\ViceHook.dll"
 if "%RC%"=="1" exit /b 1
-if exist "%T%\VexMenu\" call :save_dir "%T%\VexMenu"
+if exist "%T%\VexMenu\" call :save_dir "%%T%%\VexMenu"
 if "%RC%"=="1" exit /b 1
-if not exist "%T%\VexMenu\" if exist "%T%\Kerosene\" (
-    xcopy /e /i /q /y "%T%\Kerosene" "%T%\VexMenu" >nul 2>&1 || goto im_copy_failed
-)
 copy /y "%SRC%\mods\VexMenu.asi" "%T%\VexMenu.asi" >nul 2>&1 || goto im_copy_failed
 copy /y "%SRC%\mods\ViceHook.dll" "%T%\ViceHook.dll" >nul 2>&1 || goto im_copy_failed
 xcopy /e /i /q /y "%SRC%\mods\VexMenu" "%T%\VexMenu" >nul 2>&1 || goto im_copy_failed
@@ -383,6 +781,10 @@ if not exist "%T%\VexMenu\banner.png" goto im_copy_failed
 echo    Installed: VexMenu.asi, ViceHook.dll and the VexMenu folder.
 if exist "%BK%\" echo    Old files saved in "%BK%"
 if not "%~4"=="" echo    In game, open the menu with %~4.
+rem The version, for update.bat and for you; and this folder in installs.txt, so update.bat finds it again.
+> "%T%\VexMenu\version.txt" echo %VER%
+if defined REC call :remember "%%T%%"
+if not defined FIRST_T set "FIRST_T=%T%"
 set /a NDONE+=1
 call :prune
 exit /b 0
@@ -410,14 +812,22 @@ set "R=%~f1"
 if "%R:~-1%"=="\" set "R=%R:~0,-1%"
 set "LD=%R%\bin\xinput1_4.dll"
 set "LD_SAME="
-rem Nerr: R is Nerr-Windows-x64\runtime; Nerr Launcher.exe is one folder up.
+rem Nerr up to 6: R is Nerr-Windows-x64\runtime; Nerr Launcher.exe (Nerr.exe in 6) is one folder up. Nerr 7: :install_nerr7.
 set "NERR="
 for %%I in ("%R%\..") do set "NROOT=%%~fI"
 if "%NROOT:~-1%"=="\" set "NROOT=%NROOT:~0,-1%"
 if exist "%NROOT%\Nerr Launcher.exe" set "NERR=1"
+if exist "%NROOT%\Nerr.exe" set "NERR=1"
+set "REC=larp|larp|%R%"
+if defined NERR set "REC=Nerr|larp|%R%"
+if exist "%R%\bandaid*.exe" set "REC=bandaid|larp|%R%"
 call :wait_closed larp.exe
 if "%RC%"=="1" exit /b 1
-call :in_use "%LD%" && goto il_in_use
+if defined NERR call :wait_closed Nerr.exe "Nerr Launcher.exe"
+if "%RC%"=="1" exit /b 1
+if exist "%R%\bandaid*.exe" call :wait_closed Bandaid.exe
+if "%RC%"=="1" exit /b 1
+call :in_use "%%LD%%" && goto il_in_use
 rem bin\xinput1_4.dll: VexMenu's loader, an older ViceHook loader, or another mod's file of that name?
 if not exist "%LD%" goto il_mods
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 && set "LD_SAME=1"
@@ -432,24 +842,24 @@ if defined YES goto il_mods
 choice /c YN /n /m "    Replace it? (Y/N) "
 if errorlevel 2 goto il_skipped
 :il_mods
-call :install_mods "%R%\mods" "larp" "%R%" ""
+call :install_mods "%%R%%\mods" "larp" "%%R%%" ""
 if "%RC%"=="1" exit /b 1
 if defined LD_SAME goto il_loader_ok
 if /i "%SRC%"=="%R%" goto il_loader_ok
-call :save_file "%LD%" "%SRC%\bin\xinput1_4.dll"
+call :save_file "%%LD%%" "%%SRC%%\bin\xinput1_4.dll"
 if "%RC%"=="1" exit /b 1
 copy /y "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 :il_loader_ok
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 echo    Installed: bin\xinput1_4.dll (the loader that starts ViceHook when larp starts).
-call :sdl3_into "%R%\bin" "bin\"
+call :sdl3_into "%%R%%\bin" "bin\"
 rem VexMenu or ViceHook put where nothing loads them (bin\, or larp's folder itself).
-for %%F in ("%R%\bin\VexMenu.asi" "%R%\VexMenu.asi") do if exist "%%~F" call :to_backup "%%~F" "a VexMenu.asi in the wrong folder"
-for %%F in ("%R%\bin\ViceHook.dll" "%R%\ViceHook.dll") do if exist "%%~F" call :to_backup "%%~F" "a ViceHook.dll in the wrong folder"
+for %%F in ("%R%\bin\VexMenu.asi" "%R%\VexMenu.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a VexMenu.asi in the wrong folder"
+for %%F in ("%R%\bin\ViceHook.dll" "%R%\ViceHook.dll") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a ViceHook.dll in the wrong folder"
 if "%RC%"=="1" exit /b 1
 if defined NERR call :nerr_extras
 if "%RC%"=="1" exit /b 1
-if not defined NERR echo    In game, open the menu with F5 (larp keeps F7 for its first-person view).
+if not defined NERR echo    In game, open the menu with F4 (larp keeps F5 to F10: F5 is its force on-foot toggle).
 if not exist "%LOCALAPPDATA%\VexMenu\" mkdir "%LOCALAPPDATA%\VexMenu" 2>nul
 > "%LOCALAPPDATA%\VexMenu\installer-larp-folder.txt" echo "%R%"
 exit /b 0
@@ -465,17 +875,207 @@ exit /b 1
 echo    Skipped this folder; nothing was changed in it.
 exit /b 0
 
+rem ---- Double-clicked: how to install. MODE: auto ([1] find it), paste ([2] paste the folder) or quit --------
+:start_menu
+set "ZIPFOR=VIctory, foxhound, Ocean Drive, darner and DarlingLucia"
+if exist "%SRC%\bin\xinput1_4.dll" set "ZIPFOR=larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid, SHADDER and DarlingLucia"
+set "SAID_FOR=1"
+echo  This zip is for %ZIPFOR%.
+echo  Close the game first. Nothing is changed until you say yes.
+echo.
+echo  How do you want to install?
+echo.
+echo    [A] Get the VexMenu Installer app   (new)
+echo        Installs, updates and repairs VexMenu in a few clicks, with addons and themes. Opens its download page.
+echo        On Nerr 7, SHADDER 12, DarlingLucia, Vodka Continued or Tequila? Press 1 instead: the app
+echo        doesn't know those yet.
+echo.
+echo    [1] Find my game for me   (recommended here)
+echo        Looks for your emulator on this PC, shows you what it found and asks before
+echo        installing.
+if exist "%SRC%\bin\xinput1_4.dll" echo        Not found? Open your emulator's launcher or start the game, then run this again and
+if exist "%SRC%\bin\xinput1_4.dll" echo        press 1: an emulator that is running is found by itself.
+echo.
+echo    [2] I'll show you where my game is
+echo        Drag the file you start the game with onto this window and press Enter: its launcher,
+echo        its .exe, or series-x.cmd / play.cmd. Or paste the folder it is in. VexMenu then goes
+echo        where that emulator loads mods from. Use this if [1] can't find your game or finds the
+echo        wrong one.
+echo.
+echo    [Q] Quit
+echo.
+choice /c A12Q /n /m " Press A, 1, 2 or Q: "
+if errorlevel 4 set "MODE=quit" & exit /b 0
+if errorlevel 3 set "MODE=paste" & exit /b 0
+if errorlevel 2 set "MODE=auto" & echo.& exit /b 0
+if errorlevel 1 set "MODE=app" & exit /b 0
+set "MODE=quit"
+echo.
+exit /b 0
+
+rem ---- A folder for the VIctory / darner zip (pasted, dragged in, or install.bat "<folder>"): where VexMenu goes.
+rem      VDF: ok (DO_V, DO_D or OWNMODS set; DSRC for darner's script folder; DHOME for a darner home named), minixs,
+rem      stop (a larp-style folder: the other zip) or again (not one of ours: said why) ---------------------------
+:vd_folder
+set "VDF=again"
+set "F=%~f1"
+if "%F:~-1%"=="\" set "F=%F:~0,-1%"
+if not exist "%F%" echo  "%F%" doesn't exist. Check the path (copy it from File Explorer's address bar) and try again.& exit /b 0
+set "OX="
+call :other_exe "%%F%%" && set "OX=1"
+rem A file (darner.exe dragged in, say): its folder.
+if not exist "%F%\" for %%I in ("%F%") do set "F=%%~dpI"
+if "%F:~-1%"=="\" set "F=%F:~0,-1%"
+call :is_minixs "%%F%%"
+if not errorlevel 1 set "VDF=minixs" & exit /b 0
+rem Before VIctory: DarlingLucia's bin has a victory.exe of its own.
+if defined OX goto vd_folder_named
+call :is_lucia "%%F%%"
+if not errorlevel 1 set "VDF=any" & exit /b 0
+:vd_folder_named
+rem darner: the folder with darner.exe, or its source / script folder.
+if exist "%F%\.darner-root" set "DSRC=%F%" & set "DO_D=1"
+if exist "%F%\bin\darner*.exe" set "DO_D=1" & set "DEXE=%F%\bin"
+if exist "%F%\darner*.exe" set "DO_D=1" & set "DEXE=%F%"
+if defined DO_D echo  darner: VexMenu goes into darner's mods folder, "%DAR%\mods" (darner.exe loads mods from there).
+if defined DO_D set "VDF=ok" & exit /b 0
+if not defined OX call :is_bogdy "%%F%%" && set "VDF=any"
+if "%VDF%"=="any" exit /b 0
+rem VIctory, foxhound, Ocean Drive: they all load mods from %LOCALAPPDATA%\victory\mods.
+for %%X in (victory foxhound oceandrive) do if exist "%F%\%%X*.exe" set "DO_V=1"
+if defined DO_V echo  VIctory / foxhound / Ocean Drive: VexMenu goes into "%VIC%\mods" (they load mods from there).
+if defined DO_V set "VDF=ok" & exit /b 0
+rem The emulators' own folders, or their mods folders.
+if /i "%F%"=="%DAR%" set "DO_D=1"
+if /i "%F%"=="%DAR%\mods" set "DO_D=1"
+if /i "%F%"=="%DHOME%" set "DO_D=1"
+if /i "%F%"=="%DHOME%\mods" set "DO_D=1"
+if /i "%F%"=="%VIC%" set "DO_V=1"
+if /i "%F%"=="%VIC%\mods" set "DO_V=1"
+if defined DO_V set "VDF=ok" & exit /b 0
+if defined DO_D set "VDF=ok" & exit /b 0
+rem A darner home somewhere else (a DARNER FOLDER picked in darner's F1 menu): its darner-settings.txt is in it.
+for %%I in ("%F%") do set "FN=%%~nxI"
+for %%I in ("%F%\..") do set "FP=%%~fI"
+if exist "%F%\darner-settings.txt" set "DHOME=%F%" & set "DO_D=1" & set "VDF=ok" & exit /b 0
+if /i "%FN%"=="mods" if exist "%FP%\darner-settings.txt" set "DHOME=%FP%" & set "DO_D=1" & set "VDF=ok" & exit /b 0
+rem Any other mods folder: installed there as it is.
+if /i "%FN%"=="mods" set "OWNMODS=%F%" & set "VDF=ok" & exit /b 0
+call :is_larp "%%F%%" && goto vd_folder_larp
+call :is_vodka "%%F%%" && goto vd_folder_larp
+call :is_bandaid "%%F%%" && goto vd_folder_larp
+echo  "%F%" isn't a folder this zip installs into: there's no darner.exe, victory.exe, foxhound.exe
+echo  or OceanDrive.exe in it, and it isn't a mods folder. Paste the folder you start the game from.
+exit /b 0
+:vd_folder_larp
+echo  "%F%" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,
+echo  VexMenu-%VER%-larp.zip: extract it and run its install.bat.
+set "VDF=stop"
+exit /b 0
+
+rem ---- darner v2026.12.08.01 only: turn its mods folder on (DARNER_MODS=1 in darner-settings.txt) --------
+rem darner loads its mods folder by itself, except v2026.12.08.01 (versions from v2026.12.10.01 on ignore the line; read
+rem 2026-12-24). That one loads it only with DARNER_MODS=1, which it reads from
+rem darner-settings.txt in its home (the folder given: %LOCALAPPDATA%\darner, or DARNER_HOME) or from --set; a Windows environment
+rem variable doesn't work (darner clears its own at start). VexMenu issue #60, confirmed on v2026.12.08.01. The
+rem line is added (or a DARNER_MODS line set to 1) and a DARNER_NO_MODS line (it keeps mods off in later darner
+rem builds) taken out; every other line is kept as it was and the old file saved in the backup folder (%%2). A missing
+rem file is made with that line and a settings version line (DARNER_MENU_SETTINGS_VERSION=3: its .before-v3 backup says 3),
+rem so its one-time reset of older files doesn't take the line out again. Older darner versions ignore both lines.
+:darner_mods
+set "DSET=%~f1\darner-settings.txt"
+set "KS_DSET=%DSET%"
+set "KS_DBK=%~2"
+set "DM="
+for /f "delims=" %%R in ('powershell -NoProfile -NonInteractive -Command "try { $f=$env:KS_DSET; $lf=[string][char]10; $crlf=[string][char]13+$lf; $ex=Test-Path -LiteralPath $f; $t=''; if ($ex) { $t=[IO.File]::ReadAllText($f) }; $nl=$crlf; if ($t.Length -gt 0 -and -not $t.Contains($crlf)) { $nl=$lf }; $keep=New-Object Collections.Generic.List[string]; $n=0; $on=0; $nm=0; foreach ($l in $t.Replace($crlf,$lf).Split([char]10)) { $k=$l.Trim(); $e=$k.IndexOf('='); $key=''; if ($e -gt 0) { $key=$k.Substring(0,$e).Trim() }; if ($key -ieq 'DARNER_MODS') { $n++; if ($k.Substring($e+1).Trim() -eq '1') { $on++ } } elseif ($key -ieq 'DARNER_NO_MODS') { $nm++ } else { $keep.Add($l) } }; if ($n -eq 1 -and $on -eq 1 -and $nm -eq 0) { 'on'; exit }; while ($keep.Count -gt 0 -and $keep[$keep.Count-1].Trim() -eq '') { $keep.RemoveAt($keep.Count-1) }; if (-not $ex) { $keep.Add('DARNER_MENU_SETTINGS_VERSION=3') }; $keep.Add('DARNER_MODS=1'); if ($ex) { New-Item -ItemType Directory -Force -Path $env:KS_DBK | Out-Null; Copy-Item -LiteralPath $f -Destination (Join-Path $env:KS_DBK 'darner-settings.txt') -Force } else { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null }; [IO.File]::WriteAllText($f, ($keep -join $nl) + $nl, (New-Object Text.UTF8Encoding($false))); if (-not $ex) { 'made' } elseif ($n -gt 0 -or $nm -gt 0) { 'set' } else { 'added' } } catch { 'fail' }" 2^>nul') do set "DM=%%R"
+set "KS_DSET="
+if "%DM%"=="on" exit /b 0
+if "%DM%"=="added" goto dm_done
+if "%DM%"=="set" goto dm_done
+if "%DM%"=="made" goto dm_done
+echo    Couldn't write "%DSET%". Only darner v2026.12.08.01 needs it (DARNER_MODS=1 in that file); newer
+echo    versions load VexMenu without it.
+exit /b 0
+:dm_done
+echo    Put DARNER_MODS=1 in "%DSET%", for darner v2026.12.08.01 (newer versions load mods without it).
+if not "%DM%"=="made" echo    The old file is saved in "%KS_DBK%"
+exit /b 0
+
+rem ---- Nerr 7 ---------------------------------------------------------------------------------------
+rem Nerr 7 (larp-nerr 7.0, 0.15.0) has a place of its own for VexMenu: runtime\vexmenu, loaded with "trainer = vexmenu" in
+rem runtime\options.ini (off as shipped; off, menyoo or vexmenu). No loader. runtime\mods is off there, and with
+rem that option on Nerr won't start while runtime\mods\ViceHook.dll and our loader are still there ("VexMenu is on twice"), so a
+rem copy from an older install moves out, with its settings carried over. Nerr sets VexMenu's keys itself at every Play: the
+rem menu is F11. hustler_game.dll tells it from older ones, which stop at an option they don't know: never write it there.
+rem Read in 7.0, 2026-12-24. %1 its runtime folder
+:install_nerr7
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+set "REC=Nerr 7|larp|%R%"
+call :wait_closed Nerr.exe "Nerr Launcher.exe" larp.exe hustler.exe
+if "%RC%"=="1" exit /b 1
+call :in_use "%%R%%\bin\xinput1_4.dll" && goto im_in_use
+set "N7_LD="
+call :our_loader "%%R%%\bin\xinput1_4.dll" "%%R%%\mods\ViceHookLoader.log" && set "N7_LD=1"
+if exist "%R%\vexmenu\VexMenu\" if exist "%R%\mods\VexMenu\settings.ini" if exist "%R%\mods\VexMenu.asi" echo  Note: the older settings in "%R%\mods\VexMenu" aren't used: Nerr 7 has settings of its own already.
+if exist "%R%\vexmenu\VexMenu\" goto n7_no_old
+if not exist "%R%\mods\VexMenu\" goto n7_no_old
+xcopy /e /i /q /y "%R%\mods\VexMenu" "%R%\vexmenu\VexMenu" >nul 2>&1 || goto n7_half
+if exist "%R%\mods\ViceHook.ini" if not exist "%R%\vexmenu\ViceHook.ini" copy /y "%R%\mods\ViceHook.ini" "%R%\vexmenu\ViceHook.ini" >nul 2>&1
+echo.
+echo    Your settings from runtime\mods are kept (Nerr 7 has a folder of its own for VexMenu).
+goto n7_no_old
+rem Half copied: out again, or the next run would take it for the settings in use.
+:n7_half
+rd /s /q "%R%\vexmenu\VexMenu" 2>nul
+goto im_copy_failed
+:n7_no_old
+call :install_mods "%%R%%\vexmenu" "Nerr 7" "%%R%%" "F11 (Nerr 7 sets VexMenu's keys itself; see its Mods page)"
+if "%RC%"=="1" exit /b 1
+rem Its VexMenu folder stays: nothing loads it, and the update.bat running this may be in it.
+for %%F in ("%R%\mods\VexMenu.asi" "%R%\mods\ViceHook.dll") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "the older copy in runtime\mods"
+if defined N7_LD call :to_backup "%%R%%\bin\xinput1_4.dll" "the larp loader in runtime\bin (Nerr 7 doesn't need it)"
+if "%RC%"=="1" exit /b 1
+if exist "%R%\mods\*.asi" echo    Note: other mods are still in runtime\mods, which Nerr 7 doesn't load as shipped. Addons go in "%R%\vexmenu".
+rem Last, with the files in place: Nerr turns it off again when they are missing. 0 on already, 10 switched on.
+set "KS_NOPT=%R%\options.ini"
+set "KS_NBK=%BK%\options.ini"
+powershell -NoProfile -NonInteractive -Command "try { $f=$env:KS_NOPT; $t=''; if (Test-Path -LiteralPath $f) { $t=[IO.File]::ReadAllText($f) }; $nl=[string][char]13+[string][char]10; if ($t -match '\n' -and $t -notmatch '\r\n') { $nl=[string][char]10 }; $re='(?m)^([ \t]*trainer[ \t]*=[ \t]*)([^\r\n]*?)([ \t]*\r?)$'; $m=[regex]::Matches($t,$re); if ($m.Count -and -not @($m | Where-Object { $_.Groups[2].Value -cne 'vexmenu' }).Count) { exit 0 }; if ($m.Count) { $n=[regex]::Replace($t,$re,'${1}vexmenu${3}') } else { $n=$t; if ($n -and -not $n.EndsWith([string][char]10)) { $n+=$nl }; $n+='trainer = vexmenu'+$nl }; if (Test-Path -LiteralPath $f) { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $env:KS_NBK) | Out-Null; [IO.File]::Copy($f,$env:KS_NBK,$true) }; [IO.File]::WriteAllText($f,$n,(New-Object Text.UTF8Encoding($false))); exit 10 } catch { exit 1 }"
+set "N7RC=%ERRORLEVEL%"
+if "%N7RC%"=="0" echo    VexMenu is on in Nerr's settings.
+if "%N7RC%"=="10" echo    Switched on in Nerr: trainer = vexmenu in runtime\options.ini (Nerr's Mods page has the same switch).
+if "%N7RC%"=="0" goto n7_done
+if "%N7RC%"=="10" goto n7_done
+echo    Couldn't switch VexMenu on in "%KS_NOPT%". The file wasn't changed.
+set "MORE=1"
+echo    ONE MORE STEP: open Nerr's Mods page and turn VexMenu on there.
+:n7_done
+if not exist "%LOCALAPPDATA%\VexMenu\" mkdir "%LOCALAPPDATA%\VexMenu" 2>nul
+> "%LOCALAPPDATA%\VexMenu\installer-larp-folder.txt" echo "%R%"
+exit /b 0
+
+rem ---- Is %1 ViceHook's loader, from any release? The zip's own, or its log %2 is there, or it has ViceHook's name in it
+rem      (every one has; Windows' own xinput1_4.dll and other mods' don't). errorlevel 0: yes. ----
+:our_loader
+if not exist "%~1" exit /b 1
+fc /b "%SRC%\bin\xinput1_4.dll" "%~1" >nul 2>&1 && exit /b 0
+if exist "%~2" exit /b 0
+set "KS_LD=%~1"
+powershell -NoProfile -NonInteractive -Command "try { if ([Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($env:KS_LD)).Contains('ViceHook')) { exit 0 } } catch { }; exit 1" >nul 2>&1
+exit /b %errorlevel%
+
 rem ---- Nerr only: notes, and VexMenu copied by hand into Nerr's own folder (nothing loads it there) ---
 :nerr_extras
 if /i "%SRC%"=="%NROOT%" goto nerr_notes
-for %%F in ("%NROOT%\mods\VexMenu.asi" "%NROOT%\mods\ViceHook.dll" "%NROOT%\mods\VexMenu") do if exist "%%~F" call :to_backup "%%~F" "a copy in Nerr's own folder, where nothing loads it,"
+for %%F in ("%NROOT%\mods\VexMenu.asi" "%NROOT%\mods\ViceHook.dll" "%NROOT%\mods\VexMenu") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a copy in Nerr's own folder, where nothing loads it,"
 if "%RC%"=="1" exit /b 1
-if exist "%NROOT%\bin\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%NROOT%\bin\xinput1_4.dll" >nul 2>&1 && call :to_backup "%NROOT%\bin\xinput1_4.dll" "a loader in Nerr's own folder, where nothing loads it,"
+if exist "%NROOT%\bin\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%NROOT%\bin\xinput1_4.dll" >nul 2>&1 && call :to_backup "%%NROOT%%\bin\xinput1_4.dll" "a loader in Nerr's own folder, where nothing loads it,"
 if "%RC%"=="1" exit /b 1
 :nerr_notes
 echo    Nerr: VexMenu is in its runtime folder. Start the game from Nerr Launcher as usual.
-echo    In game, open the menu with F5 (Nerr keeps F7 for Menyoo). Nerr's F4 is its pipeline panel: if
-echo    Ghost Observer's F4 gets in the way, change it in VexMenu's Menu Settings, Hotkeys.
+echo    In game, open the menu with F5 (Nerr keeps F1 to F4 for its panels, F7 for Menyoo, F9 for the mouse).
+echo    Ghost Observer is on Home there; change keys in VexMenu's Settings, Hotkeys.
 if /i "%SRC%"=="%NROOT%" echo    You extracted the zip into Nerr's own folder: the bin and mods folders it made there aren't used.
 set "NM="
 findstr /r /i /c:"^ *load_mods *= *on" /c:"^ *load_mods *= *1" /c:"^ *load_mods *= *true" "%R%\options.ini" >nul 2>&1 && set "NM=1"
@@ -489,9 +1089,15 @@ if "%~1"=="" exit /b 1
 set "P=%~f1"
 if "%P:~-1%"=="\" set "P=%P:~0,-1%"
 if exist "%P%\bin\larp*.exe" goto is_larp_yes
-rem Nerr: its folder has runtime\bin\larp.exe; VexMenu goes into runtime (laid out like larp's folder).
+rem Nerr: its folder has runtime\bin\larp.exe; VexMenu goes into runtime (laid out like larp's folder). A Nerr 7 that was
+rem never played has no larp.exe yet: hustler_game.dll is there from the start. Other Hustler builds have that file too,
+rem so it only counts with Nerr.exe beside runtime.
+if exist "%P%\bin\hustler_game.dll" if exist "%P%\..\Nerr.exe" goto is_larp_yes
 if exist "%P%\runtime\bin\larp*.exe" set "P=%P%\runtime" & goto is_larp_yes
+if exist "%P%\runtime\bin\hustler_game.dll" if exist "%P%\Nerr.exe" set "P=%P%\runtime" & goto is_larp_yes
+if exist "%P%\hustler_game.dll" if exist "%P%\..\..\Nerr.exe" goto is_larp_bin
 if not exist "%P%\larp*.exe" exit /b 1
+:is_larp_bin
 for %%I in ("%P%") do set "PN=%%~nxI"
 if /i not "%PN%"=="bin" exit /b 1
 for %%I in ("%P%\..") do set "P=%%~fI"
@@ -499,6 +1105,87 @@ if "%P:~-1%"=="\" set "P=%P:~0,-1%"
 :is_larp_yes
 set "LARP=%P%"
 exit /b 0
+
+rem ---- Is %1 bandaid's folder? bandaid (dasidk/bandaid) is a fork of larp run from its source folder: its program
+rem      is target\release\bandaid.exe (series-x.cmd starts it), beside the source's .larp-root. larp itself built
+rem      from source runs the same way (target\release\larp.exe). Takes the source folder, target, target\release or
+rem      the .exe itself. Sets BANDAID to the folder with the program (target\release). ---------------------------
+:is_bandaid
+if "%~1"=="" exit /b 1
+set "BP=%~f1"
+if "%BP:~-1%"=="\" set "BP=%BP:~0,-1%"
+if exist "%BP%\" goto is_bandaid_dir
+rem A file: the program itself (dragged onto the window).
+if /i not "%~x1"==".exe" exit /b 1
+set "BP=%~dp1"
+set "BP=%BP:~0,-1%"
+:is_bandaid_dir
+if exist "%BP%\target\release\bandaid*.exe" set "BP=%BP%\target\release" & goto is_bandaid_yes
+if exist "%BP%\release\bandaid*.exe" set "BP=%BP%\release" & goto is_bandaid_yes
+if exist "%BP%\bandaid*.exe" goto is_bandaid_yes
+if exist "%BP%\.larp-root" if exist "%BP%\target\release\larp*.exe" set "BP=%BP%\target\release" & goto is_bandaid_yes
+if exist "%BP%\larp*.exe" if exist "%BP%\..\..\.larp-root" goto is_bandaid_yes
+exit /b 1
+:is_bandaid_yes
+set "BANDAID=%BP%"
+exit /b 0
+
+rem ---- Install into bandaid (or larp built from source) -----------------------------------------------
+rem %1 the folder with the program (target\release). Laid out like Vodka: no bin folder, so the zip's
+rem bin\xinput1_4.dll goes beside the program and mods\ next to it (the loader looks in the folder above first, then
+rem in its own mods\). bandaid reads PlayStation pads itself; SDL3.dll goes in only when there is none, as for Vodka.
+rem A "cargo clean" deletes target\ and VexMenu with it: run install.bat again after one.
+:install_bandaid
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+set "LD=%R%\xinput1_4.dll"
+set "LD_SAME="
+call :kind "%%R%%"
+set "REC=%KIND%|larp|%R%"
+call :wait_closed bandaid.exe bandaid-launcher.exe
+if "%RC%"=="1" exit /b 1
+if "%KIND%"=="larp (built from source)" call :wait_closed larp.exe
+if "%RC%"=="1" exit /b 1
+call :in_use "%%LD%%" && goto ib_in_use
+if not exist "%LD%" goto ib_mods
+fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 && set "LD_SAME=1"
+if defined LD_SAME goto ib_mods
+if exist "%R%\mods\ViceHookLoader.log" goto ib_mods
+if exist "%R%\mods\ViceHook.dll" goto ib_mods
+echo.
+echo  "%R%"
+echo    xinput1_4.dll is already there and it isn't ViceHook's loader (another mod's?).
+echo    VexMenu needs that file. If you go on, the old one is saved in the VexMenu-backup folder.
+if defined YES goto ib_mods
+choice /c YN /n /m "    Replace it? (Y/N) "
+if errorlevel 2 goto il_skipped
+:ib_mods
+call :install_mods "%%R%%\mods" "%%KIND%%" "%%R%%" ""
+if "%RC%"=="1" exit /b 1
+if defined LD_SAME goto ib_loader_ok
+call :save_file "%%LD%%" "%%SRC%%\bin\xinput1_4.dll"
+if "%RC%"=="1" exit /b 1
+copy /y "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
+:ib_loader_ok
+fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
+echo    Installed: xinput1_4.dll beside the program (the zip's bin\xinput1_4.dll: it has no bin folder, it
+echo    loads the copy beside it).
+call :sdl3_into "%%R%%" ""
+for %%I in ("%R%\..") do set "UP=%%~fI"
+if "%UP:~-1%"=="\" set "UP=%UP:~0,-1%"
+if /i not "%UP%"=="%R%" if exist "%UP%\mods\ViceHook.dll" echo    Note: there's another ViceHook.dll in "%UP%\mods". The loader starts that one first: take it out.
+echo    In game, open the menu with F4 (%KIND% keeps F5 to F10 as larp does).
+echo    Note: "cargo clean" deletes target\ and VexMenu with it; run install.bat again after one.
+if not exist "%LOCALAPPDATA%\VexMenu\" mkdir "%LOCALAPPDATA%\VexMenu" 2>nul
+> "%LOCALAPPDATA%\VexMenu\installer-larp-folder.txt" echo "%R%"
+exit /b 0
+:ib_in_use
+echo.
+echo  "%R%"
+echo    xinput1_4.dll is in use: close the game, then run install.bat again.
+set "RC=1"
+exit /b 1
 
 rem ---- Install into one Vodka folder --------------------------------------------------------------
 rem %1 Vodka's folder (the one with vodka.exe; bin\ when Vodka runs from a bin folder)
@@ -508,12 +1195,21 @@ set "R=%~f1"
 if "%R:~-1%"=="\" set "R=%R:~0,-1%"
 set "LD=%R%\xinput1_4.dll"
 set "LD_SAME="
-call :wait_closed vodka.exe
+call :kind "%%R%%"
+set "VNAME=Vodka"
+if "%KIND%"=="vodka-rdna" set "VNAME=vodka-rdna"
+if "%KIND%"=="Vodka Continued" set "VNAME=Vodka Continued"
+if "%KIND%"=="Tequila" set "VNAME=Tequila"
+set "VEXE=vodka.exe"
+if "%KIND%"=="Vodka Continued" set "VEXE=vodka-continued.exe"
+if "%KIND%"=="Tequila" set "VEXE=tequila.exe"
+set "REC=%VNAME%|larp|%R%"
+call :wait_closed %VEXE%
 if "%RC%"=="1" exit /b 1
 rem Vodka releases before the rename ran as larp.exe (beside vodka-launcher.exe).
-if not exist "%R%\vodka.exe" call :wait_closed larp.exe
+if not exist "%R%\%VEXE%" call :wait_closed larp.exe
 if "%RC%"=="1" exit /b 1
-call :in_use "%LD%" && goto iv_in_use
+call :in_use "%%LD%%" && goto iv_in_use
 rem xinput1_4.dll: VexMenu's loader, an older ViceHook loader, or another mod's file of that name?
 rem (Vodka itself doesn't ship one: it uses Windows' own.)
 if not exist "%LD%" goto iv_mods
@@ -529,30 +1225,34 @@ if defined YES goto iv_mods
 choice /c YN /n /m "    Replace it? (Y/N) "
 if errorlevel 2 goto iv_skipped
 :iv_mods
-call :install_mods "%R%\mods" "Vodka" "%R%" ""
+call :install_mods "%%R%%\mods" "%%VNAME%%" "%%R%%" ""
 if "%RC%"=="1" exit /b 1
 if defined LD_SAME goto iv_loader_ok
-call :save_file "%LD%" "%SRC%\bin\xinput1_4.dll"
+call :save_file "%%LD%%" "%%SRC%%\bin\xinput1_4.dll"
 if "%RC%"=="1" exit /b 1
 copy /y "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 :iv_loader_ok
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
-echo    Installed: xinput1_4.dll beside vodka.exe (the zip's bin\xinput1_4.dll: Vodka has no bin folder,
-echo    it loads the copy beside vodka.exe).
-call :sdl3_into "%R%" ""
+echo    Installed: xinput1_4.dll beside %VEXE% (the zip's bin\xinput1_4.dll: %VNAME% has no bin folder,
+echo    it loads the copy beside %VEXE%).
+call :sdl3_into "%%R%%" ""
 if /i "%SRC%"=="%R%" echo    You extracted the zip into Vodka's folder: the bin folder it made there isn't used.
 rem VexMenu or ViceHook put where nothing loads them (Vodka's folder itself, a bin folder beside it).
-for %%F in ("%R%\VexMenu.asi" "%R%\bin\VexMenu.asi") do if exist "%%~F" call :to_backup "%%~F" "a VexMenu.asi in the wrong folder"
-for %%F in ("%R%\ViceHook.dll" "%R%\bin\ViceHook.dll") do if exist "%%~F" call :to_backup "%%~F" "a ViceHook.dll in the wrong folder"
+for %%F in ("%R%\VexMenu.asi" "%R%\bin\VexMenu.asi") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a VexMenu.asi in the wrong folder"
+for %%F in ("%R%\ViceHook.dll" "%R%\bin\ViceHook.dll") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a ViceHook.dll in the wrong folder"
 if "%RC%"=="1" exit /b 1
 rem The loader looks in the folder above for mods\ViceHook.dll first (that's larp's layout): one there
 rem would start instead of this one.
 for %%I in ("%R%\..") do set "UP=%%~fI"
 if "%UP:~-1%"=="\" set "UP=%UP:~0,-1%"
 if /i not "%UP%"=="%R%" if exist "%UP%\mods\ViceHook.dll" call :vodka_up_warning
-echo    In game, open the menu with F4 (Vodka keeps F5 to F10 for its own keys).
+echo    In game, open the menu with F4 (%VNAME% keeps F5 to F10 for its own keys).
 if not exist "%LOCALAPPDATA%\VexMenu\" mkdir "%LOCALAPPDATA%\VexMenu" 2>nul
-> "%LOCALAPPDATA%\VexMenu\installer-vodka-folder.txt" echo "%R%"
+set "VMEMO=installer-vodka-folder.txt"
+if "%VNAME%"=="vodka-rdna" set "VMEMO=installer-vodka-rdna-folder.txt"
+if "%VNAME%"=="Vodka Continued" set "VMEMO=installer-vodka-continued-folder.txt"
+if "%VNAME%"=="Tequila" set "VMEMO=installer-tequila-folder.txt"
+> "%LOCALAPPDATA%\VexMenu\%VMEMO%" echo "%R%"
 exit /b 0
 
 :vodka_up_warning
@@ -661,20 +1361,386 @@ exit /b 0
 
 rem ---- Install into one folder :is_larp or :is_vodka found ------------------------------------------
 :install_any
-call :kind "%~1"
+set "KS_AY=%~1"
+call :kind "%%KS_AY%%"
 if "%KIND%"=="Vodka" goto install_any_vodka
-call :install_larp "%~1"
+if "%KIND%"=="Vodka Continued" goto install_any_vodka
+if "%KIND%"=="Tequila" goto install_any_vodka
+if "%KIND%"=="vodka-rdna" goto install_any_vodka
+if "%KIND%"=="MiniXS" goto install_any_minixs
+rem bandaid's own zip (0.0.4) is laid out like larp: bin\larp.exe beside Bandaid.exe.
+if "%KIND%"=="bandaid" if exist "%KS_AY%\bin\larp*.exe" goto install_any_larp
+if "%KIND%"=="bandaid" goto install_any_bandaid
+if "%KIND%"=="Nerr 7" goto install_any_nerr7
+if "%KIND%"=="larp (built from source)" goto install_any_bandaid
+if "%KIND%"=="SHADDER" goto install_any_shadder
+if "%KIND%"=="larp-more-better" goto install_any_lmb
+if "%KIND%"=="DarlingLucia" goto install_any_lucia
+if "%KIND%"=="VIctory Bogdy" goto install_any_bogdy
+if "%KIND%"=="VIctory / foxhound / Ocean Drive" goto install_any_v
+if "%KIND%"=="darner" goto install_any_d
+:install_any_larp
+call :install_larp "%%KS_AY%%"
+exit /b
+:install_any_nerr7
+call :install_nerr7 "%%KS_AY%%"
+exit /b
+:install_any_minixs
+call :install_minixs
 exit /b
 :install_any_vodka
-call :install_vodka "%~1"
+call :install_vodka "%%KS_AY%%"
+exit /b
+:install_any_bandaid
+call :install_bandaid "%%KS_AY%%"
+exit /b
+:install_any_shadder
+call :install_shadder "%%KS_AY%%"
+exit /b
+:install_any_lmb
+call :install_lmb "%%KS_AY%%"
+exit /b
+:install_any_bogdy
+call :install_bogdy "%%KS_AY%%"
+exit /b
+:install_any_lucia
+call :install_lucia "%%KS_AY%%"
+exit /b
+rem VIctory's and darner's folders picked from the list, in the VIctory / darner zip
+:install_any_v
+call :wait_closed victory.exe foxhound.exe OceanDrive.exe
+if "%RC%"=="1" exit /b 1
+set "REC=VIctory / foxhound / Ocean Drive|vd|victory"
+call :install_mods "%%VIC%%\mods" "VIctory / foxhound / Ocean Drive" "%%VIC%%" "F7"
+exit /b
+:install_any_d
+call :wait_closed darner.exe
+if "%RC%"=="1" exit /b 1
+call :install_darner
 exit /b
 
-rem ---- Which one is folder %1 (as :is_larp and :is_vodka set it)? Sets KIND: larp, Nerr or Vodka. ----
+rem ---- Which one is folder %1 (as :is_larp, :is_vodka, :is_bandaid and :minixs_found set it)? Sets KIND: larp,
+rem      larp-more-better, Nerr, Vodka, bandaid, larp (built from source), SHADDER or MiniXS (MiniXS's entry in the list is its mods folder, %LOCALAPPDATA%\larp\mods). ----
 :kind
 set "KIND=larp"
-if exist "%~1\vodka.exe" set "KIND=Vodka" & exit /b 0
+if /i "%~f1"=="%LOCALAPPDATA%\larp\mods" set "KIND=MiniXS" & exit /b 0
+if /i "%~f1"=="%LOCALAPPDATA%\DarlingLucia" set "KIND=DarlingLucia" & exit /b 0
+if exist "%~1\DarlingLucia Launcher.exe" set "KIND=DarlingLucia" & exit /b 0
+if exist "%~1\victory-amd.exe" set "KIND=VIctory Bogdy" & exit /b 0
+if defined VIC if /i "%~f1"=="%VIC%\mods" set "KIND=VIctory / foxhound / Ocean Drive" & exit /b 0
+if defined DAR if /i "%~f1"=="%DAR%\mods" set "KIND=darner" & exit /b 0
+if exist "%~1\vodka-continued.exe" set "KIND=Vodka Continued" & exit /b 0
+if exist "%~1\tequila.exe" set "KIND=Tequila" & exit /b 0
+if exist "%~1\vodka.exe" goto kind_vodka
+if exist "%~1\engine\shadder*-engine.exe" set "KIND=SHADDER" & exit /b 0
+if exist "%~1\bin\hustler_game.dll" if exist "%~1\..\Nerr.exe" set "KIND=Nerr 7" & exit /b 0
+rem larp-more-better: 0.6.3 has BUILD.txt beside bin and starts it "larp-more-better"; 0.8.1 has it in bin, "LarpMoreBetter".
+if exist "%~1\bin\larp*.exe" findstr /b /i /l /c:"larp-more-better" /c:"LarpMoreBetter" "%~1\BUILD.txt" "%~1\bin\BUILD.txt" >nul 2>&1 && goto kind_lmb
+if exist "%~1\bin\larp*.exe" findstr /b /i /l /c:"# larp-more-better" /c:"# LarpMoreBetter" "%~1\README.md" >nul 2>&1 && goto kind_lmb
+if exist "%~1\bandaid*.exe" set "KIND=bandaid" & exit /b 0
+if exist "%~1\larp*.exe" if exist "%~1\..\..\.larp-root" set "KIND=larp (built from source)" & exit /b 0
 if exist "%~1\larp.exe" if exist "%~1\vodka-launcher.exe" set "KIND=Vodka" & exit /b 0
 for %%I in ("%~1\..") do if exist "%%~fI\Nerr Launcher.exe" set "KIND=Nerr"
+for %%I in ("%~1\..") do if exist "%%~fI\Nerr.exe" set "KIND=Nerr"
+exit /b 0
+rem vodka.exe: Vodka, or vodka-rdna (VGLALALA's AMD fork of Vodka: the same vodka.exe and vodka-launcher.exe, the same keys;
+rem its README starts "# vodka-rdna")
+:kind_lmb
+set "KIND=larp-more-better"
+exit /b 0
+:kind_vodka
+set "KIND=Vodka"
+findstr /b /l /c:"# vodka-rdna" "%~1\README.md" >nul 2>&1 && set "KIND=vodka-rdna"
+exit /b 0
+
+rem ---- larp-more-better ---------------------------------------------------------------------------
+rem larp-more-better (git.gtahub.st/larp-more-better) is larp's layout (bin\larp.exe, bin\larp-znver5.exe on Zen 5,
+rem larp-launcher.exe, series-x.cmd), with a plugin loader of its own: its larp.exe loads the .dll and .asi plugins in
+rem mods\ (or bin\mods\) and, when it finds ViceHook's loader in bin, skips it and starts mods\ViceHook.dll itself. So
+rem VexMenu goes in mods\ with no loader, and a loader an earlier larp-style install put in bin goes to VexMenu-backup.
+rem Its keys are larp's (F5-F10) and Ctrl+F12: VexMenu's menu is F4, First Person End. Read in v0.6.3, 2026-12-17; the same in
+rem v0.8.1, 2026-12-24.
+:install_lmb
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+set "REC=larp-more-better|larp|%R%"
+call :wait_closed larp.exe larp-znver5.exe
+if "%RC%"=="1" exit /b 1
+call :in_use "%%R%%\bin\xinput1_4.dll" && goto im_in_use
+set "LMB_LD="
+call :our_loader "%%R%%\bin\xinput1_4.dll" "%%R%%\mods\ViceHookLoader.log" && set "LMB_LD=1"
+call :install_mods "%%R%%\mods" "larp-more-better" "%%R%%" "F4 (larp-more-better keeps F5 to F10 and Ctrl+F12 for its own keys)"
+if "%RC%"=="1" exit /b 1
+if defined LMB_LD call :to_backup "%%R%%\bin\xinput1_4.dll" "the larp loader in bin (larp-more-better loads mods\ itself)"
+if "%RC%"=="1" exit /b 1
+> "%LOCALAPPDATA%\VexMenu\installer-larp-folder.txt" echo "%R%"
+exit /b 0
+
+rem ---- SHADDER --------------------------------------------------------------------------------------
+rem SHADDER (shadder6/SHADDER) is a fork of larp: Shadder.exe (its launcher) beside engine\shadder-v10-engine.exe (the
+rem engine, larp's own apps\larp). Its engine loads every .dll in engine\mods itself (larp's mods loader: worldsmith.dll
+rem ships there, switched on) and leaves .asi files to ViceHook, so VexMenu goes in engine\mods with no loader. Its keys
+rem are Vodka's (F5-F10, [ and ]) and F11: VexMenu's menu is F4 under it. Read in SHADDER v10.0, 2026-12-17.
+:install_shadder
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+set "REC=SHADDER|larp|%R%"
+set "SE="
+for %%E in ("%R%\engine\shadder*-engine.exe") do set "SE=%%~nxE"
+call :wait_closed Shadder.exe %SE% shadder-legacy-engine.exe shadder-nort-engine.exe
+if "%RC%"=="1" exit /b 1
+call :install_mods "%%R%%\engine\mods" "SHADDER" "%%R%%" "F4 (SHADDER keeps F5 to F11, Insert, Home, [ and ] for its own keys)"
+if "%RC%"=="1" exit /b 1
+set "SH_MENU="
+if exist "%R%\engine\mods-optional\VexMenu.asi" call :shadder_menu
+if "%RC%"=="1" exit /b 1
+rem A loader beside the engine (the larp zip's bin\xinput1_4.dll copied there) would start ViceHook a second time.
+if exist "%R%\engine\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%R%\engine\xinput1_4.dll" >nul 2>&1 && call :to_backup "%%R%%\engine\xinput1_4.dll" "the larp loader beside SHADDER's engine (SHADDER loads engine\mods itself)"
+if not defined SH_MENU if exist "%R%\engine\mods\worldsmith.dll" echo    Note: SHADDER's built-in trainer (worldsmith) also opens on RB + d-pad left. Switch it off in
+if not defined SH_MENU if exist "%R%\engine\mods\worldsmith.dll" echo    SHADDER's Launcher ^> Mods ^> Trainer Mod Menu, or give VexMenu another combo in Settings ^> Hotkeys.
+> "%LOCALAPPDATA%\VexMenu\installer-larp-folder.txt" echo "%R%"
+exit /b 0
+
+rem SHADDER 12 (0.15.0): its launcher brings a VexMenu of its own in engine\mods-optional, and at every Play sets up
+rem engine\mods by its Mod Menu setting: "vexmenu" copies that one over engine\mods, "worldsmith" (as shipped) and "off"
+rem delete VexMenu.asi and ViceHook.dll there. So this version replaces the one in mods-optional too, and ModMenu in its
+rem settings file (shadder-v12.ini, named like its engine) becomes vexmenu; the rest of the file stays as it is. With no
+rem such file yet, it starts from the newest older version's, as the launcher does itself. Read in v12.0's Shadder.exe,
+rem 2026-12-24. %R% is SHADDER's folder, %SE% its engine. Sets SH_MENU when done.
+:shadder_menu
+set "BK=%BK%\mods-optional"
+call :save_file "%%R%%\engine\mods-optional\VexMenu.asi" "%%SRC%%\mods\VexMenu.asi"
+if "%RC%"=="1" exit /b 1
+call :save_file "%%R%%\engine\mods-optional\ViceHook.dll" "%%SRC%%\mods\ViceHook.dll"
+if "%RC%"=="1" exit /b 1
+copy /y "%SRC%\mods\VexMenu.asi" "%R%\engine\mods-optional\VexMenu.asi" >nul 2>&1 || goto shadder_menu_failed
+copy /y "%SRC%\mods\ViceHook.dll" "%R%\engine\mods-optional\ViceHook.dll" >nul 2>&1 || goto shadder_menu_failed
+set "KS_INI=%R%\%SE:-engine.exe=%.ini"
+set "KS_ROOT=%R%"
+powershell -NoProfile -NonInteractive -Command "try { $f=$env:KS_INI; $u=New-Object Text.UTF8Encoding($false); $s=$f; if (-not (Test-Path -LiteralPath $s)) { $s=Get-ChildItem -LiteralPath $env:KS_ROOT -Filter 'shadder-v*.ini' | Sort-Object { [int]('0'+($_.BaseName -replace '\D','')) } | Select-Object -Last 1 -ExpandProperty FullName }; $t=''; if ($s) { $t=[IO.File]::ReadAllText($s,$u) }; foreach ($k in @(@('EnableWorldSmith','0'),@('ModMenu','vexmenu'))) { $r='(?mi)^[ \t]*'+$k[0]+'[ \t]*=[^\r\n]*'; $n=$k[0]+'='+$k[1]; if ([regex]::IsMatch($t,$r)) { $t=[regex]::Replace($t,$r,$n) } else { if ($t -and -not $t.EndsWith([string][char]10)) { $t+=[Environment]::NewLine }; $t+=$n+[Environment]::NewLine } }; [IO.File]::WriteAllText($f,$t,$u); exit 0 } catch { exit 1 }" >nul 2>&1
+if errorlevel 1 goto shadder_menu_failed
+findstr /b /i /l /c:"ModMenu=vexmenu" "%KS_INI%" >nul 2>&1 || goto shadder_menu_failed
+set "SH_MENU=1"
+echo    SHADDER's Mod Menu is set to VexMenu, so its launcher keeps this version. That switches worldsmith off:
+echo    SHADDER runs one of the two. To change it back: SHADDER's Launcher ^> Mods.
+exit /b 0
+:shadder_menu_failed
+echo    Couldn't set SHADDER up for this version (a file in use, or read only?). Close SHADDER and run install.bat again.
+set "RC=1"
+exit /b 1
+
+rem ---- Is %1 SHADDER? Its folder (Shadder.exe and engine\), Shadder.exe, its engine folder or engine .exe, or
+rem      engine\mods. Sets SHADDER to the folder with Shadder.exe. ------------------------------------------------------
+:is_shadder
+if "%~1"=="" exit /b 1
+set "SP=%~f1"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if not exist "%SP%\" for %%I in ("%SP%") do set "SP=%%~dpI."
+for %%I in ("%SP%") do set "SP=%%~fI"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if exist "%SP%\engine\shadder*-engine.exe" goto is_shadder_yes
+for %%I in ("%SP%\..") do set "SP=%%~fI"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if exist "%SP%\engine\shadder*-engine.exe" goto is_shadder_yes
+for %%I in ("%SP%\..") do set "SP=%%~fI"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if not exist "%SP%\engine\shadder*-engine.exe" exit /b 1
+:is_shadder_yes
+set "SHADDER=%SP%"
+exit /b 0
+:add_shadder
+call :add_cand "%%SHADDER%%"
+exit /b 0
+
+rem ---- DarlingLucia ----------------------------------------------------------------------------------
+rem DarlingLucia (Praisser/DarlingLucia, a fork of larp, 0.15.0) loads the .dll and .asi files in its Mods folder itself:
+rem no loader. Portable (portable.txt beside DarlingLucia Launcher.exe): everything is in its Data folder. Installed:
+rem %LOCALAPPDATA%\DarlingLucia. "dataDir" in launcher-settings.json there can move Mods. Mods load only with
+rem "allowNativeMods": true in that file, which its window has no switch for. It has a mod menu of its own (F4, Insert) and
+rem keeps F1, F3 to F8, F10 and F12: VexMenu's menu is F9 there. Read in 2.5.1 and 2.5.2's source, 2026-12-24.
+rem %1 DarlingLucia's folder, as :is_lucia set it
+:install_lucia
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+set "REC=DarlingLucia|any|%R%"
+call :wait_closed "DarlingLucia Launcher.exe" DarlingLucia.exe victory.exe
+if "%RC%"=="1" exit /b 1
+call :lucia_paths "%%R%%"
+if defined LBAD goto il_bad_path
+call :install_mods "%%LMODS%%" "DarlingLucia" "%%LDATA%%" "F9 (DarlingLucia keeps F1, F3 to F8, F10, F12 and Insert for its own keys)"
+if "%RC%"=="1" exit /b 1
+if exist "%R%\bin\xinput1_4.dll" if exist "%SRC%\bin\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%R%\bin\xinput1_4.dll" >nul 2>&1 && echo    Note: there's a copy of the larp loader (bin\xinput1_4.dll) in DarlingLucia's folder. It doesn't need it: you can delete it.
+rem Switched off on its Add-ons page: the file is there as <name>.disabled. This install switches it on again.
+for %%F in ("%LMODS%\VexMenu.asi.disabled" "%LMODS%\ViceHook.dll.disabled") do if exist "%%~F" set "KS_F=%%~F" & call :to_backup "%%KS_F%%" "a switched-off copy"
+if "%RC%"=="1" exit /b 1
+rem 0 on already, 10 switched on, 2 no settings file yet, 3 the file isn't one it would take, 5 a change of its own is waiting.
+set "KS_LSET=%LDATA%\launcher-settings.json"
+set "KS_LBK=%BK%\launcher-settings.json"
+powershell -NoProfile -NonInteractive -Command "try { $f=$env:KS_LSET; if (-not (Test-Path -LiteralPath $f)) { exit 2 }; if (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $f) 'launcher-settings.pending')) { exit 5 }; Add-Type -AssemblyName System.Web.Extensions; $s=New-Object System.Web.Script.Serialization.JavaScriptSerializer; $s.MaxJsonLength=[int]::MaxValue; $t=[IO.File]::ReadAllText($f); try { $j=$s.DeserializeObject($t) } catch { exit 3 }; if ($j -isnot [Collections.IDictionary] -or $j['allowNativeMods'] -isnot [bool]) { exit 3 }; if ($j['allowNativeMods']) { exit 0 }; $r=New-Object Text.RegularExpressions.Regex '(\x22allowNativeMods\x22\s*:\s*)false'; if ($r.Matches($t).Count -ne 1) { exit 3 }; $n=$r.Replace($t,'${1}true'); $k=$s.DeserializeObject($n); if ($k['allowNativeMods'] -ne $true) { exit 3 }; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $env:KS_LBK) | Out-Null; [IO.File]::Copy($f,$env:KS_LBK,$true); [IO.File]::WriteAllText($f,$n,(New-Object Text.UTF8Encoding($false))); exit 10 } catch { exit 1 }"
+set "LRC=%ERRORLEVEL%"
+if "%LRC%"=="0" echo    DarlingLucia's mods are on ("allowNativeMods" in its settings).
+if "%LRC%"=="10" echo    Switched DarlingLucia's mods on: "allowNativeMods" in "%KS_LSET%" (old file: "%KS_LBK%").
+if "%LRC%"=="0" exit /b 0
+if "%LRC%"=="10" exit /b 0
+set "MORE=1"
+echo.
+if "%LRC%"=="2" echo    ONE MORE STEP: start DarlingLucia Launcher once and wait for "Profile switched to AUTO". Close it, then
+if "%LRC%"=="5" echo    ONE MORE STEP: DarlingLucia is saving a change of its own. Start DarlingLucia Launcher, close it, then
+if "%LRC%"=="2" echo    run install.bat again: it switches mods on in the settings file DarlingLucia makes then.
+if "%LRC%"=="5" echo    run install.bat again: it switches mods on in its settings.
+if "%LRC%"=="2" exit /b 0
+if "%LRC%"=="5" exit /b 0
+echo    ONE MORE STEP: DarlingLucia's settings file couldn't be changed (read-only or damaged?):
+echo      "%KS_LSET%"
+echo    With DarlingLucia closed, open it in Notepad, change "allowNativeMods": false to true and save.
+exit /b 0
+:il_bad_path
+echo.
+echo  DarlingLucia's data folder has letters in its name that this window can't pass on, so nothing was installed. Copy
+echo  everything in this zip's mods folder into the Mods folder there yourself, then set "allowNativeMods" to true in
+echo    "%LDATA%\launcher-settings.json"
+set "RC=1"
+exit /b 1
+
+rem ---- VIctory Bogdy (its folder has victory-amd.exe; built on Vodka now) loads .dll and .asi from its own mods folder,
+rem      with no loader and no setting. It has a menu of its own (Bogdy Menu, F2), chosen in its launcher: only one of the two
+rem      should be on. Its launcher leaves files it didn't put there alone and brings them to its next version. Read in
+rem      v3.1.1 and launcher 2.5.0, 2026-12-24; not played. ------------------------------------------------------------
+:is_bogdy
+if "%~1"=="" exit /b 1
+if not exist "%~1" exit /b 1
+call :other_exe "%%~1" && exit /b 1
+if /i "%~nx1"=="victory.exe" exit /b 1
+set "DP=%~f1"
+if "%DP:~-1%"=="\" set "DP=%DP:~0,-1%"
+if not exist "%DP%\" for %%I in ("%DP%") do set "DP=%%~dpI."
+for %%I in ("%DP%") do set "DP=%%~fI"
+if exist "%DP%\victory-amd.exe" goto is_bogdy_yes
+for %%I in ("%DP%") do if /i not "%%~nxI"=="mods" exit /b 1
+for %%I in ("%DP%\..") do set "DP=%%~fI"
+if not exist "%DP%\victory-amd.exe" exit /b 1
+:is_bogdy_yes
+if "%DP:~-1%"=="\" set "DP=%DP:~0,-1%"
+set "ANYC=%DP%"
+exit /b 0
+:install_bogdy
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+call :wait_closed victory-amd.exe
+if "%RC%"=="1" exit /b 1
+set "REC=VIctory Bogdy|any|%R%"
+call :install_mods "%%R%%\mods" "VIctory Bogdy" "%%R%%" "F4 (Bogdy keeps F5 to F10, and F2 for its own menu)"
+if "%RC%"=="1" exit /b 1
+if exist "%R%\mods\BogdyMenu.asi" echo    Note: in Bogdy's launcher set its menu to Off. Bogdy Menu and VexMenu shouldn't both be on.
+exit /b 0
+
+rem ---- Is %1 another emulator's .exe? Dragged in, that one is meant, even with this one in the same folder. ------------
+:other_exe
+if exist "%~1\" exit /b 1
+for %%X in (darner.exe foxhound.exe OceanDrive.exe vodka.exe vodka-launcher.exe vodka-continued.exe tequila.exe larp.exe larp-launcher.exe MiniXS.exe bandaid.exe Shadder.exe Nerr.exe "Nerr Launcher.exe") do if /i "%~nx1"=="%%~X" exit /b 0
+exit /b 1
+
+rem ---- Is %1 DarlingLucia? Its folder, a file in it, its bin, Data or Data\Mods, or %LOCALAPPDATA%\DarlingLucia. Sets ANYC:
+rem      the portable copy's folder, or %LOCALAPPDATA%\DarlingLucia for an installed one, wherever its program is. --------
+:is_lucia
+if "%~1"=="" exit /b 1
+if not exist "%~1" exit /b 1
+call :other_exe "%%~1" && exit /b 1
+set "DP=%~f1"
+if "%DP:~-1%"=="\" set "DP=%DP:~0,-1%"
+if not exist "%DP%\" for %%I in ("%DP%") do set "DP=%%~dpI."
+for %%I in ("%DP%") do set "DP=%%~fI"
+if /i "%DP%"=="%LOCALAPPDATA%\DarlingLucia" goto is_lucia_installed
+if /i "%DP%"=="%LOCALAPPDATA%\DarlingLucia\Mods" goto is_lucia_installed
+if exist "%DP%\DarlingLucia Launcher.exe" goto is_lucia_yes
+rem Only its own bin, Data and Data\Mods: another game's folder may be beside the launcher.
+for %%I in ("%DP%") do set "DN=%%~nxI"
+if /i "%DN%"=="Mods" for %%I in ("%DP%\..") do set "DP=%%~fI"
+for %%I in ("%DP%") do if /i "%DN%"=="Mods" set "DN=%%~nxI"
+if /i not "%DN%"=="Data" if /i not "%DN%"=="bin" exit /b 1
+for %%I in ("%DP%\..") do set "DP=%%~fI"
+if not exist "%DP%\DarlingLucia Launcher.exe" exit /b 1
+:is_lucia_yes
+if not exist "%DP%\portable.txt" goto is_lucia_installed
+if "%DP:~-1%"=="\" set "DP=%DP:~0,-1%"
+set "ANYC=%DP%"
+exit /b 0
+:is_lucia_installed
+set "ANYC=%LOCALAPPDATA%\DarlingLucia"
+exit /b 0
+:add_any
+call :add_cand "%%ANYC%%"
+exit /b 0
+
+rem ---- Where DarlingLucia %1 (as :is_lucia set it) keeps its settings (LDATA) and its mods (LMODS) ---------------------
+:lucia_paths
+set "LDATA=%~f1"
+if exist "%~1\portable.txt" set "LDATA=%~f1\Data"
+set "LMODS=%LDATA%\Mods"
+set "LBAD="
+if not exist "%LDATA%\launcher-settings.json" exit /b 0
+set "KS_LSET=%LDATA%\launcher-settings.json"
+set "KS_LROOT=%~f1"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "try { Add-Type -AssemblyName System.Web.Extensions; $s=New-Object System.Web.Script.Serialization.JavaScriptSerializer; $s.MaxJsonLength=[int]::MaxValue; $d=[string]$s.DeserializeObject([IO.File]::ReadAllText($env:KS_LSET))['dataDir']; if ($d) { if (-not [IO.Path]::IsPathRooted($d)) { $d=Join-Path $env:KS_LROOT $d }; $d=[IO.Path]::GetFullPath($d).TrimEnd('\'); $e=[Console]::OutputEncoding; if ($e.GetString($e.GetBytes($d)) -cne $d) { '?' } else { $d } } } catch { }" 2^>nul') do set "LMODS=%%P\Mods"
+rem Letters this window's code page doesn't have: the path can't be passed on.
+if "%LMODS%"=="?\Mods" set "LBAD=1"
+exit /b 0
+
+rem ---- DarlingLucia on this PC? An installed one's folder, and one running now. ------------------------------------------
+:lucia_found
+if exist "%LOCALAPPDATA%\DarlingLucia\launcher-settings.json" call :add_cand "%%LOCALAPPDATA%%\DarlingLucia"
+if exist "%LOCALAPPDATA%\VexMenu\installs.txt" for /f "usebackq tokens=1,3 delims=|" %%A in ("%LOCALAPPDATA%\VexMenu\installs.txt") do if "%%A"=="DarlingLucia" set "KS_L=%%B" & call :lucia_one "%%KS_L%%"
+if defined VEXMENU_LARP_SEARCH exit /b 0
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'DarlingLucia*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_L=%%P" & call :lucia_one "%%KS_L%%"
+exit /b 0
+:lucia_one
+call :is_lucia "%%KS_L%%" && call :add_any
+exit /b 0
+rem In the VIctory / darner zip: a portable DarlingLucia on the Desktop, in Downloads, Documents or Games (two folders down).
+:lucia_scan
+set "ONLY_LUCIA=1"
+for %%R in ("%USERPROFILE%\Desktop" "%USERPROFILE%\Downloads" "%USERPROFILE%\Documents" "%USERPROFILE%\Games") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 2
+if defined OneDrive for %%R in ("%OneDrive%\Desktop" "%OneDrive%\Documents") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 2
+set "ONLY_LUCIA="
+exit /b 0
+
+rem ---- MiniXS ---------------------------------------------------------------------------------------
+rem MiniXS is a fork of larp (MiniXS.exe, usually beside the game's own files). Unlike larp it loads the mods in
+rem %LOCALAPPDATA%\larp\mods itself (as VIctory does with victory\mods), so it needs no xinput1_4.dll loader: only
+rem ViceHook.dll, VexMenu.asi and the VexMenu folder go there. VexMenu runs as larp under it (menu on F4: F5 is MiniXS's force on-foot).
+rem (larp keeps its cache and settings in %LOCALAPPDATA%\larp too. LarpCity, larp-amd, larp-more-better and bandaid also read a
+rem mods folder there, after their own: a file of the same name in theirs wins, so VexMenu still runs once.)
+:install_minixs
+set "REC=MiniXS|any|minixs"
+call :wait_closed MiniXS.exe
+if "%RC%"=="1" exit /b 1
+call :install_mods "%%LOCALAPPDATA%%\larp\mods" "MiniXS" "%%LOCALAPPDATA%%\larp" "F4 (MiniXS keeps F1, F3, F5 to F8, F10 and F12 for its own keys)"
+if "%RC%"=="1" exit /b 1
+rem A loader left beside MiniXS.exe (copied there from the larp zip) would load ViceHook a second time if the folder
+rem above it had mods\ViceHook.dll; MiniXS doesn't need it.
+if defined MINIXS_EXE_DIR if exist "%MINIXS_EXE_DIR%\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%MINIXS_EXE_DIR%\xinput1_4.dll" >nul 2>&1 && echo    Note: there's a copy of the larp loader (xinput1_4.dll) beside MiniXS.exe. MiniXS doesn't need it: you can delete it.
+exit /b 0
+
+rem ---- Is %1 MiniXS? (the word minixs, MiniXS.exe or its folder, or %LOCALAPPDATA%\larp or larp\mods) ------------
+:is_minixs
+set "MINIXS_EXE_DIR="
+if "%~1"=="" exit /b 1
+if /i "%~1"=="minixs" exit /b 0
+if /i "%~nx1"=="MiniXS.exe" set "MINIXS_EXE_DIR=%~dp1" & exit /b 0
+if exist "%~f1\MiniXS.exe" set "MINIXS_EXE_DIR=%~f1" & exit /b 0
+if /i "%~f1"=="%LOCALAPPDATA%\larp\mods" exit /b 0
+if /i "%~f1"=="%LOCALAPPDATA%\larp" exit /b 0
+exit /b 1
+
+rem ---- MiniXS used on this PC? It makes %LOCALAPPDATA%\larp\mods (larp doesn't); or MiniXS runs now. Adds its
+rem      mods folder to the list. ---------------------------------------------------------------------------
+:minixs_found
+if exist "%LOCALAPPDATA%\larp\mods\" call :add_cand "%%LOCALAPPDATA%%\larp\mods" & exit /b 0
+if defined VEXMENU_LARP_SEARCH exit /b 0
+tasklist /nh /fi "imagename eq MiniXS.exe" 2>nul | find /i "MiniXS.exe" >nul && call :add_cand "%%LOCALAPPDATA%%\larp\mods"
 exit /b 0
 
 rem ---- Is %1 Vodka's folder (or vodka.exe, or a folder with bin\vodka.exe)? Sets VODKA to the folder
@@ -684,12 +1750,16 @@ if "%~1"=="" exit /b 1
 set "VP=%~f1"
 if "%VP:~-1%"=="\" set "VP=%VP:~0,-1%"
 if exist "%VP%\" goto is_vodka_dir
-rem A file: vodka.exe itself (dragged onto the window)
-if /i not "%~nx1"=="vodka.exe" exit /b 1
+rem A file: vodka.exe itself (dragged onto the window). Vodka Continued and Tequila are forks laid out the same.
+set "VP="
+for %%X in (vodka vodka-continued tequila) do if /i "%~nx1"=="%%X.exe" set "VP=1"
+if not defined VP exit /b 1
 set "VP=%~dp1"
 set "VP=%VP:~0,-1%"
 :is_vodka_dir
 if exist "%VP%\vodka.exe" goto is_vodka_yes
+if exist "%VP%\vodka-continued.exe" goto is_vodka_yes
+if exist "%VP%\tequila.exe" goto is_vodka_yes
 if exist "%VP%\larp.exe" if exist "%VP%\vodka-launcher.exe" goto is_vodka_yes
 if not exist "%VP%\bin\vodka.exe" exit /b 1
 set "VP=%VP%\bin"
@@ -699,40 +1769,57 @@ exit /b 0
 
 rem ---- Add the Vodka folder :is_vodka just found to the list ----------------------------------------
 :add_vodka
-call :add_cand "%VODKA%"
+call :add_cand "%%VODKA%%"
 exit /b 0
 
 rem ---- The folder Vodka's launcher plays from (launcher-config.json: paths.larpExe) ------------------
 :vodka_launcher_config
 if defined VEXMENU_LARP_SEARCH exit /b 0
-for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "foreach ($f in @((Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'), 'F:\UserData\larp-launcher\launcher-config.json')) { if (Test-Path -LiteralPath $f) { try { (Get-Content -Raw -LiteralPath $f | ConvertFrom-Json).paths.larpExe } catch {} } }" 2^>nul') do call :vodka_from_exe "%%P"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "foreach ($f in @((Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'), (Join-Path $env:APPDATA 'app.vglalala.vodka-rdna\launcher-config.json'), 'F:\UserData\larp-launcher\launcher-config.json')) { if (Test-Path -LiteralPath $f) { try { (Get-Content -Raw -LiteralPath $f | ConvertFrom-Json).paths.larpExe } catch {} } }" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
+exit /b 0
+:vodka_from_dir
+call :is_vodka "%%~1" && call :add_vodka
 exit /b 0
 :vodka_from_exe
 if "%~1"=="" exit /b 0
-call :is_vodka "%~dp1." && call :add_vodka
+set "KS_DIR=%~dp1."
+call :is_vodka "%%KS_DIR%%" && call :add_vodka
 exit /b 0
 
 rem ---- Vodka (or its launcher) running now? Its path names its folder. ------------------------------
 :vodka_running
 if defined VEXMENU_LARP_SEARCH exit /b 0
-for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'vodka*','larp*' -ErrorAction SilentlyContinue).Path" 2^>nul') do call :vodka_from_exe "%%P"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'vodka*','tequila*','larp*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
 exit /b 0
 
 rem ---- The Vodka folder used last time --------------------------------------------------------------
 :vodka_remembered
-set "MEMO=%LOCALAPPDATA%\VexMenu\installer-vodka-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\VexMenu\installer-vodka-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\VexMenu\installer-vodka-rdna-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\VexMenu\installer-vodka-continued-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\VexMenu\installer-tequila-folder.txt"
+rem Where the Americas Launcher installs Vodka and Vodka Continued (its notes, 3.5.12).
+for %%V in (vodka vodka-continued tequila) do if exist "%LOCALAPPDATA%\%%V\" set "KS_DIR=%LOCALAPPDATA%\%%V" & call :vodka_from_dir "%%KS_DIR%%"
+exit /b 0
+:vodka_remembered_in
+set "MEMO=%~1"
 if not exist "%MEMO%" exit /b 0
 set "M="
 set /p M=<"%MEMO%"
 if not defined M exit /b 0
 set "M=%M:"=%"
 if not defined M exit /b 0
-call :is_vodka "%M%" && call :add_vodka
+call :is_vodka "%%M%%" && call :add_vodka
+exit /b 0
+
+rem ---- Add the folder :is_bandaid just found (BANDAID is read here, after :is_bandaid set it) -----------
+:add_bandaid
+call :add_cand "%%BANDAID%%"
 exit /b 0
 
 rem ---- Add the larp folder :is_larp just found to the list (LARP is read here, after :is_larp set it) --
 :add_larp
-call :add_cand "%LARP%"
+call :add_cand "%%LARP%%"
 exit /b 0
 
 rem ---- Add a larp folder to the list, once ---------------------------------------------------------
@@ -752,13 +1839,30 @@ set /a NC+=1
 set "CAND%NC%=%NEW%"
 exit /b 0
 
-rem ---- larp running now? Its path names its folder. ------------------------------------------------
+rem ---- %1 names a variable holding a path: a file (a launcher, an .exe, a .cmd dragged in) becomes the folder it is
+rem      in; a folder or anything else stays as it is. ------------------------------------------------------------
+:file_dir
+call set "FD=%%%~1%%"
+if not defined FD exit /b 0
+if not exist "%FD%" exit /b 0
+if exist "%FD%\" exit /b 0
+for %%I in ("%FD%") do set "FD=%%~dpI"
+if "%FD:~-1%"=="\" set "FD=%FD:~0,-1%"
+set "%~1=%FD%"
+exit /b 0
+
+rem ---- larp, a larp launcher (larp-dilih's larp-launcher.exe) or Nerr's launcher running now? Its path names its
+rem      folder. ---------------------------------------------------------------------------------------------------
 :larp_running
 if defined VEXMENU_LARP_SEARCH exit /b 0
-for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'larp*' -ErrorAction SilentlyContinue).Path" 2^>nul') do call :larp_running_one "%%P"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'larp*','bandaid*','Nerr*','Shadder*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :larp_running_one "%%KS_EXE%%"
 exit /b 0
 :larp_running_one
-call :is_larp "%~dp1." && call :add_larp
+set "KS_DIR=%~dp1."
+set "KS_X=%~1"
+call :is_larp "%%KS_DIR%%" && call :add_larp && exit /b 0
+call :is_shadder "%%KS_X%%" && call :add_shadder && exit /b 0
+call :is_bandaid "%%KS_X%%" && call :add_bandaid
 exit /b 0
 
 rem ---- The larp folder used last time --------------------------------------------------------------
@@ -770,35 +1874,48 @@ set /p M=<"%MEMO%"
 if not defined M exit /b 0
 set "M=%M:"=%"
 if not defined M exit /b 0
-call :is_larp "%M%" && call :add_larp
+call :is_larp "%%M%%" && call :add_larp && exit /b 0
+call :is_shadder "%%M%%" && call :add_shadder && exit /b 0
+call :is_bandaid "%%M%%" && call :add_bandaid
 exit /b 0
 
-rem ---- Look for bin\larp.exe, Nerr's runtime\bin\larp.exe and Vodka's vodka.exe: Desktop, Downloads, Documents, Games, your user folder, and the top
+rem ---- Look for bin\larp.exe, Nerr's runtime\bin\larp.exe, Vodka's vodka.exe, bandaid's target\release\bandaid.exe and SHADDER's engine: Desktop, Downloads, Documents, Games, your user folder, and the top
 rem      three folder levels of every fixed drive (not Windows, Program Files, ProgramData or Users). ----
 :larp_scan
 if defined VEXMENU_LARP_SEARCH goto larp_scan_custom
-for %%R in ("%USERPROFILE%\Desktop" "%USERPROFILE%\Downloads" "%USERPROFILE%\Documents" "%USERPROFILE%\Games") do if exist "%%~R\" call :scan "%%~R" 3
-if defined OneDrive for %%R in ("%OneDrive%\Desktop" "%OneDrive%\Documents") do if exist "%%~R\" call :scan "%%~R" 3
-if exist "%USERPROFILE%\" call :scan "%USERPROFILE%" 1
+for %%R in ("%USERPROFILE%\Desktop" "%USERPROFILE%\Downloads" "%USERPROFILE%\Documents" "%USERPROFILE%\Games") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
+if defined OneDrive for %%R in ("%OneDrive%\Desktop" "%OneDrive%\Documents") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
+if exist "%USERPROFILE%\" call :scan "%%USERPROFILE%%" 1
 set "DRIVES="
 for /f "delims=" %%D in ('powershell -NoProfile -NonInteractive -Command "foreach ($d in [IO.DriveInfo]::GetDrives()) { if ($d.DriveType -eq 'Fixed' -and $d.IsReady) { $d.Name } }" 2^>nul') do set "DRIVES=1" & call :scan "%%D" 3
-if not defined DRIVES if exist "%SystemDrive%\" call :scan "%SystemDrive%\" 3
+if not defined DRIVES if exist "%SystemDrive%\" call :scan "%%SystemDrive%%\" 3
 exit /b 0
 :larp_scan_custom
-for %%R in ("%VEXMENU_LARP_SEARCH:;=" "%") do if exist "%%~R\" call :scan "%%~R" 3
+for %%R in ("%VEXMENU_LARP_SEARCH:;=" "%") do if exist "%%~R\" set "KS_R=%%~R" & call :scan "%%KS_R%%" 3
 exit /b 0
 
 :scan
-if exist "%~1\bin\larp*.exe" call :add_cand "%~1"
-if exist "%~1\runtime\bin\larp*.exe" call :add_cand "%~1\runtime"
-call :is_vodka "%~1" && call :add_vodka
+set "KS_S=%~1"
+if defined ONLY_LUCIA goto scan_lucia
+if exist "%~1\bin\larp*.exe" call :add_cand "%%KS_S%%"
+if exist "%~1\target\release\bandaid*.exe" call :add_cand "%%KS_S%%\target\release"
+if exist "%~1\.larp-root" if exist "%~1\target\release\larp*.exe" call :add_cand "%%KS_S%%\target\release"
+if exist "%~1\bandaid*.exe" call :add_cand "%%KS_S%%"
+if exist "%~1\runtime\bin\larp*.exe" call :add_cand "%%KS_S%%\runtime"
+if exist "%~1\runtime\bin\hustler_game.dll" if exist "%~1\Nerr.exe" call :add_cand "%%KS_S%%\runtime"
+call :is_vodka "%%KS_S%%" && call :add_vodka
+if exist "%~1\engine\shadder*-engine.exe" call :add_cand "%%KS_S%%"
+:scan_lucia
+if exist "%~1\DarlingLucia Launcher.exe" call :is_lucia "%%KS_S%%" && call :add_any
+if exist "%~1\victory-amd.exe" call :add_cand "%%KS_S%%"
 if "%~2"=="0" exit /b 0
 set /a SD=%~2-1
-for /d %%S in ("%~1\*") do call :scan_dir "%%~fS" %SD%
+for /d %%S in ("%~1\*") do set "KS_SD=%%~fS" & call :scan_dir "%%KS_SD%%" %SD%
 exit /b 0
 :scan_dir
-for %%X in (Windows "Program Files" "Program Files (x86)" ProgramData Users AppData "$Recycle.Bin" "System Volume Information" Recovery PerfLogs WinSxS node_modules VexMenu-backup) do if /i "%~nx1"=="%%~X" exit /b 0
-call :scan "%~1" %~2
+for %%X in (Windows "Program Files" "Program Files (x86)" ProgramData Users AppData "$Recycle.Bin" "System Volume Information" Recovery PerfLogs WinSxS node_modules VexMenu-backup target .git) do if /i "%~nx1"=="%%~X" exit /b 0
+set "KS_SD=%~1"
+call :scan "%%KS_SD%%" %~2
 exit /b 0
 
 rem ---- A second copy of VexMenu? (an .asi other than VexMenu.asi with VexMenu's code in it) --------
@@ -806,17 +1923,19 @@ rem ---- A second copy of VexMenu? (an .asi other than VexMenu.asi with VexMenu'
 if /i "%~nx1"=="VexMenu.asi" exit /b 0
 findstr /m /l /c:"Despawn Previous" "%~1" >nul 2>&1 || exit /b 0
 set "IS="
-findstr /m /l /c:"[VexMenu] " /c:"[Kerosene] " "%~1" >nul 2>&1 && set "IS=1"
+findstr /m /l /c:"[VexMenu] " "%~1" >nul 2>&1 && set "IS=1"
 findstr /m /l /c:"[ViceVI]" "%~1" >nul 2>&1 && set "IS=1"
 if not defined IS exit /b 0
-call :to_backup "%~1" "a second copy of VexMenu"
+set "KS_F=%~1"
+call :to_backup "%%KS_F%%" "a second copy of VexMenu"
 exit /b 0
 
 rem ---- A second copy of ViceHook? (a .dll other than ViceHook.dll with ViceHook's code in it) ---------
 :check_dll
 if /i "%~nx1"=="ViceHook.dll" exit /b 0
 findstr /m /l /c:"no .asi plugins in the ViceHook folder" "%~1" >nul 2>&1 || exit /b 0
-call :to_backup "%~1" "a second copy of ViceHook"
+set "KS_F=%~1"
+call :to_backup "%%KS_F%%" "a second copy of ViceHook"
 exit /b 0
 
 rem ---- A whole extracted VexMenu zip inside the mods folder: nothing loads from it ----------------
@@ -843,7 +1962,9 @@ exit /b 1
 rem ---- Save a copy of a file about to be replaced (unless it's the same file) ---------------------
 :save_file
 if not exist "%~1" exit /b 0
-fc /b "%~1" "%~2" >nul 2>&1 && exit /b 0
+rem Another size is another file: fc lists every byte that differs, which takes long for two versions of VexMenu.
+set "SF=%~z1"
+if "%SF%"=="%~z2" fc /b "%~1" "%~2" >nul 2>&1 && exit /b 0
 call :make_backup || exit /b 1
 copy /y "%~1" "%BK%\%~nx1" >nul 2>&1 && exit /b 0
 echo    Couldn't save a copy of "%~1", so it wasn't replaced.
@@ -880,6 +2001,7 @@ exit /b 0
 rem ---- Wait until none of these programs runs -------------------------------------------------------
 :wait_closed
 set "RUNNING="
+if defined VEXMENU_TEST_CLOSED exit /b 0
 for %%E in (%*) do tasklist /nh /fi "imagename eq %%~E" 2>nul | find /i "%%~E" >nul && set "RUNNING=%%~E"
 if not defined RUNNING exit /b 0
 echo.

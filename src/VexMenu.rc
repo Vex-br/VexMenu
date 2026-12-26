@@ -1,0 +1,38 @@
+// VexMenu - the version info Windows shows for VexMenu.asi (Properties > Details), built in by build.bat (0.12.0).
+//
+// A DLL with no publisher, product or version is one of the signals antivirus engines weigh against a file, so every
+// release names what it is. The numbers and the version text come from version.h, so a version bump updates this
+// too; release.bat refuses a VexMenu.asi whose version info doesn't match version.h. Plain ASCII only (the resource
+// compiler reads it in the system's code page).
+#include <winver.h>
+#include "version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION     VEXMENU_VERSION_MAJOR, VEXMENU_VERSION_MINOR, VEXMENU_VERSION_PATCH, 0
+ PRODUCTVERSION  VEXMENU_VERSION_MAJOR, VEXMENU_VERSION_MINOR, VEXMENU_VERSION_PATCH, 0
+ FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+ FILEFLAGS       0x0L
+ FILEOS          VOS_NT_WINDOWS32
+ FILETYPE        VFT_DLL
+ FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "ACDevkit and the VexMenu contributors"
+            VALUE "FileDescription",  "VexMenu, a story-mode mod menu for ViceHook"
+            VALUE "FileVersion",      VEXMENU_VERSION_STRING
+            VALUE "InternalName",     "VexMenu"
+            VALUE "LegalCopyright",   "Copyright (c) 2026 ACDevkit and the VexMenu contributors. MIT License."
+            VALUE "OriginalFilename", "VexMenu.asi"
+            VALUE "ProductName",      "VexMenu"
+            VALUE "ProductVersion",   VEXMENU_VERSION_STRING
+            VALUE "Comments",         "Open source: https://github.com/ACDevkit/Kerosene (https://kerosene.gg)"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

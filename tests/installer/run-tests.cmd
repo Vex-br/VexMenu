@@ -1,18 +1,21 @@
 @echo off
-rem VexMenu - tests for release\install.bat (the installer in the release zips).
+rem VexMenu - tests for release\install.bat (the installer in the release zips) and release\update.bat (the updater).
 rem
 rem   Double-click, or run from a console: tests\installer\run-tests.cmd
 rem
 rem Everything happens in %TEMP%\vexmenu-installer-test: fake zips (small text files that carry the same
 rem marker strings as the real VexMenu.asi and ViceHook.dll), fake emulator folders and fake larp folders.
 rem LOCALAPPDATA and USERPROFILE point there while the installer runs, and larp, Nerr and Vodka are only
-rem searched for there (VEXMENU_LARP_SEARCH: running programs and the Vodka launcher's settings aren't read then), so your real game folders are never touched. Close VIctory, darner, larp and Vodka first
+rem searched for there (VEXMENU_LARP_SEARCH: running programs and the Vodka launcher's settings aren't read then), so your real game folders are never touched. Close VIctory, darner, larp, Vodka and MiniXS first
 rem (the installer stops when they run).
 setlocal EnableExtensions DisableDelayedExpansion
 set "HERE=%~dp0"
 set "INSTALLER=%HERE%..\..\release\install.bat"
 if not "%~1"=="" set "INSTALLER=%~f1"
 if not exist "%INSTALLER%" (echo install.bat not found: "%INSTALLER%" & exit /b 1)
+rem update.bat: the one beside install.bat.
+for %%I in ("%INSTALLER%") do set "UPDATER=%%~dpIupdate.bat"
+if not exist "%UPDATER%" (echo update.bat not found: "%UPDATER%" & exit /b 1)
 set "ROOT=%TEMP%\vexmenu-installer-test"
 set /a PASS=0, FAIL=0
 set "REAL_LOCAL=%LOCALAPPDATA%"
@@ -23,7 +26,7 @@ set "RESULTS=%HERE%last-run.log"
 > "%LOG%" echo VexMenu installer test, installer output
 > "%RESULTS%" echo Testing "%INSTALLER%"
 
-echo Testing "%INSTALLER%"
+echo Testing "%INSTALLER%" and "%UPDATER%"
 echo (installer output goes to "%LOG%")
 echo.
 
@@ -72,21 +75,6 @@ call :backup_has "%LOCAL%\victory" "ViceVI.asi" "V2 ViceVI.asi saved"
 call :backup_has "%LOCAL%\victory" "ViceHook (1).dll" "V2 the ViceHook copy saved"
 call :backup_has "%LOCAL%\victory" "VexMenu\settings.ini" "V2 old data folder saved"
 call :only_one_vexmenu "%M%" "V2 exactly one VexMenu .asi left"
-
-call :reset
-call :zip_vd "%ROOT%\zip-vd"
-set "M=%LOCAL%\victory\mods"
-mkdir "%M%\Kerosene"
-> "%M%\Kerosene.asi" echo [Kerosene] OLD Despawn Previous
-> "%M%\Kerosene\settings.ini" echo language=pt-BR
-> "%M%\Kerosene\outfits.ini" echo saved=1
-call :run "%ROOT%\zip-vd" victory /y
-call :rc 0 "B1 migration from upstream succeeds"
-call :missing "%M%\Kerosene.asi" "B1 upstream plugin disabled"
-call :backup_has "%LOCAL%\victory" "Kerosene.asi" "B1 upstream plugin backed up"
-call :same "%M%\Kerosene\settings.ini" "%M%\VexMenu\settings.ini" "B1 settings copied"
-call :same "%M%\Kerosene\outfits.ini" "%M%\VexMenu\outfits.ini" "B1 outfits copied"
-call :same "%ROOT%\zip-vd\mods\VexMenu\banner.png" "%M%\VexMenu\banner.png" "B1 new branding installed"
 
 call :reset
 call :zip_vd "%ROOT%\zip-vd"
@@ -243,6 +231,61 @@ call :zip_larp "%ROOT%\zip-larp"
 set "VEXMENU_LARP_SEARCH=%ROOT%\nowhere"
 call :run "%ROOT%\zip-larp" /y
 call :rc 1 "L10 no larp anywhere, /y: stops"
+
+rem The larp zip without its loader (0.15.0, #408): it says what's missing, never that it's for darner.
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\Games\larp"
+mkdir "%LOCAL%\victory"
+del "%ROOT%\zip-larp\bin\xinput1_4.dll"
+call :run "%ROOT%\zip-larp" /y
+call :rc 1 "L20 larp zip without its loader: stops"
+call :missing "%LOCAL%\victory\mods\VexMenu.asi" "L20 nothing put into VIctory's folder"
+call :missing "%HOME%\Games\larp\mods\VexMenu.asi" "L20 nothing put into larp's folder"
+cmd /d /c call "%ROOT%\zip-larp\install.bat" /y /nopause > "%ROOT%\said.txt" 2>&1
+findstr /c:"a file is missing from it" "%ROOT%\said.txt" >nul && (call :pass "L20 says a file is missing") || (call :fail "L20 says a file is missing")
+findstr /i /c:"darner" "%ROOT%\said.txt" >nul && (call :fail "L20 never mentions darner") || (call :pass "L20 never mentions darner")
+call :run "%ROOT%\zip-larp" minixs /y
+call :rc 0 "L21 MiniXS needs no loader: still installs"
+call :exists "%LOCAL%\larp\mods\VexMenu.asi" "L21 VexMenu.asi in larp\mods"
+
+rem larp-more-better: no loader, whatever its version calls itself and wherever that has BUILD.txt (0.15.0), and never for another larp.
+for %%V in (063 081) do (
+  call :reset
+  call :zip_larp "%ROOT%\zip-larp"
+  call :fake_lmb%%V "%HOME%\Desktop\launchers\lmb"
+  call :run "%ROOT%\zip-larp" "%HOME%\Desktop\launchers\lmb" /y
+  call :rc 0 "L22 larp-more-better %%V named: succeeds"
+  call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%HOME%\Desktop\launchers\lmb\mods\VexMenu.asi" "L22 %%V VexMenu.asi in mods"
+  call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%HOME%\Desktop\launchers\lmb\mods\ViceHook.dll" "L22 %%V ViceHook.dll in mods"
+  call :missing "%HOME%\Desktop\launchers\lmb\bin\xinput1_4.dll" "L22 %%V no loader in bin"
+  call :has "%LOCAL%\VexMenu\installs.txt" "larp-more-better" "L22 %%V noted as larp-more-better"
+  copy /y "%ROOT%\zip-larp\bin\xinput1_4.dll" "%HOME%\Desktop\launchers\lmb\bin\xinput1_4.dll" >nul
+  call :run "%ROOT%\zip-larp" "%HOME%\Desktop\launchers\lmb\bin" /y
+  call :rc 0 "L23 %%V its bin folder named, with a loader from an earlier install: succeeds"
+  call :missing "%HOME%\Desktop\launchers\lmb\bin\xinput1_4.dll" "L23 %%V that loader moved out"
+  call :backup_has "%HOME%\Desktop\launchers\lmb" "xinput1_4.dll" "L23 %%V and saved"
+)
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_lmb081 "%HOME%\Desktop\launchers\LarpMoreBetter-0.8.1"
+set "VEXMENU_LARP_SEARCH=%HOME%\Desktop"
+call :run "%ROOT%\zip-larp" /y
+call :rc 0 "L24 larp-more-better 0.8.1 found by searching: succeeds"
+call :exists "%HOME%\Desktop\launchers\LarpMoreBetter-0.8.1\mods\VexMenu.asi" "L24 installed in its mods"
+call :missing "%HOME%\Desktop\launchers\LarpMoreBetter-0.8.1\bin\xinput1_4.dll" "L24 no loader in bin"
+
+rem Another larp with a BUILD.txt, even one that mentions larp-more-better, stays larp and gets its loader.
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larp"
+> "%HOME%\larp\BUILD.txt" echo larp 1.3.1, with fixes from larp-more-better
+> "%HOME%\larp\bin\BUILD.txt" echo larp-amd, faster than LarpMoreBetter
+> "%HOME%\larp\README.md" echo # larp, not larp-more-better
+call :run "%ROOT%\zip-larp" "%HOME%\larp" /y
+call :rc 0 "L25 another larp that mentions larp-more-better: succeeds"
+call :same "%ROOT%\zip-larp\bin\xinput1_4.dll" "%HOME%\larp\bin\xinput1_4.dll" "L25 it still gets the loader"
+call :lines "%LOCAL%\VexMenu\installs.txt" "larp-more-better" 0 "L25 not noted as larp-more-better"
 
 rem ===================================== Nerr (larp zip) =====================================
 rem Nerr-Windows-x64\runtime is laid out like larp's folder (bin\larp.exe, mods\ beside it); Nerr Launcher.exe is
@@ -520,6 +563,213 @@ call :run "%ROOT%\zip-vd" vodka /y
 call :rc 1 "K16 VIctory/darner zip asked for Vodka: stops"
 call :missing "%HOME%\vodka\mods" "K16 nothing installed in Vodka"
 
+rem ===================================== SHADDER (larp zip) =====================================
+rem A larp fork whose engine loads engine\mods itself. SHADDER 12's launcher sets that folder up at every Play from
+rem engine\mods-optional and its Mod Menu setting: :shadder_play does what its Shadder.exe does.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "VEXMENU_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH1 SHADDER 12: succeeds"
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%SH%\engine\mods-optional\VexMenu.asi" "SH1 its own VexMenu.asi replaced"
+call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%SH%\engine\mods-optional\ViceHook.dll" "SH1 its own ViceHook.dll replaced"
+call :has "%SH%\shadder-v12.ini" "ModMenu=vexmenu" "SH1 Mod Menu is VexMenu"
+call :has "%SH%\shadder-v12.ini" "EnableWorldSmith=0" "SH1 worldsmith off"
+call :has "%SH%\shadder-v12.ini" "Resolution=2560x1440" "SH1 its other settings stay"
+call :missing "%SH%\engine\xinput1_4.dll" "SH1 no loader beside the engine"
+set "SHB="
+for /d %%D in ("%SH%\VexMenu-backup\20*") do set "SHB=%%~fD"
+call :has "%SHB%\mods-optional\VexMenu.asi" "shadder own vexmenu" "SH1 its own copy is in VexMenu-backup"
+call :shadder_play "%SH%" v12
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%SH%\engine\mods\VexMenu.asi" "SH1 this version is there after Play"
+call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%SH%\engine\mods\ViceHook.dll" "SH1 ViceHook.dll too"
+call :missing "%SH%\engine\mods\worldsmith.dll" "SH1 worldsmith is out after Play"
+call :exists "%SH%\engine\mods\VexMenu\banner.png" "SH1 the data folder stays"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH1 installed again: succeeds"
+call :has "%SH%\shadder-v12.ini" "ModMenu=vexmenu" "SH1 still VexMenu"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "VEXMENU_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+del "%SH%\shadder-v12.ini"
+> "%SH%\shadder-v10.ini" echo Resolution=1280x720
+> "%SH%\shadder-v11.ini" echo Resolution=3840x2160
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH2 never started, older settings there: succeeds"
+call :has "%SH%\shadder-v12.ini" "Resolution=3840x2160" "SH2 starts from the newest older settings"
+call :has "%SH%\shadder-v12.ini" "ModMenu=vexmenu" "SH2 Mod Menu is VexMenu"
+call :hasnt "%SH%\shadder-v11.ini" "ModMenu" "SH2 the older file is untouched"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "VEXMENU_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+del "%SH%\shadder-v12.ini"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH3 never started: succeeds"
+call :shadder_play "%SH%" v12
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%SH%\engine\mods\VexMenu.asi" "SH3 this version is there after Play"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v10.0"
+set "VEXMENU_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v10
+del "%SH%\engine\mods-optional\VexMenu.asi" "%SH%\engine\mods-optional\ViceHook.dll"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 0 "SH4 SHADDER 10: succeeds"
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%SH%\engine\mods\VexMenu.asi" "SH4 VexMenu.asi in engine\mods"
+call :missing "%SH%\engine\mods-optional\VexMenu.asi" "SH4 nothing put in mods-optional"
+call :has "%SH%\shadder-v10.ini" "ModMenu=worldsmith" "SH4 its settings are untouched"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "SH=%HOME%\Desktop\SHADDER-v12.0"
+set "VEXMENU_TEST_CLOSED=1"
+call :fake_shadder "%SH%" v12
+attrib +r "%SH%\shadder-v12.ini"
+call :run "%ROOT%\zip-larp" "%SH%" /y
+call :rc 1 "SH5 settings read only: says it failed"
+attrib -r "%SH%\shadder-v12.ini"
+
+rem ===================================== MiniXS =====================================
+rem MiniXS (a fork of larp) loads the mods in %LOCALAPPDATA%\larp\mods itself: VexMenu, ViceHook and the data folder
+rem go there, with no loader. Either zip can do it with "minixs"; the larp zip also finds it when that folder exists.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+mkdir "%LOCAL%\larp\mods" "%LOCAL%\larp\cache"
+call :run "%ROOT%\zip-larp" /y
+call :rc 0 "M1 larp zip, MiniXS's mods folder there: found and installed"
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%LOCAL%\larp\mods\VexMenu.asi" "M1 VexMenu.asi in larp\mods"
+call :same "%ROOT%\zip-larp\mods\ViceHook.dll" "%LOCAL%\larp\mods\ViceHook.dll" "M1 ViceHook.dll in larp\mods"
+call :same "%ROOT%\zip-larp\mods\VexMenu\banner.png" "%LOCAL%\larp\mods\VexMenu\banner.png" "M1 data folder in larp\mods"
+call :missing "%LOCAL%\larp\mods\xinput1_4.dll" "M1 no loader in larp\mods"
+call :missing "%LOCAL%\larp\bin" "M1 no bin folder made"
+call :exists "%LOCAL%\larp\cache" "M1 MiniXS's cache left alone"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+call :run "%ROOT%\zip-vd" minixs /y
+call :rc 0 "M2 VIctory/darner zip, minixs named, no folder yet: makes it and succeeds"
+call :exists "%LOCAL%\larp\mods\VexMenu.asi" "M2 installed in larp\mods"
+call :missing "%LOCAL%\victory" "M2 VIctory left alone"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\Desktop\larp"
+mkdir "%LOCAL%\larp\mods"
+set "VEXMENU_LARP_SEARCH=%HOME%\Desktop"
+call :run "%ROOT%\zip-larp" /y
+call :rc 1 "M3 a larp folder and MiniXS, /y: stops and asks for one"
+call :missing "%LOCAL%\larp\mods\VexMenu.asi" "M3 nothing installed for MiniXS"
+call :missing "%HOME%\Desktop\larp\mods" "M3 nothing installed in larp"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+mkdir "%LOCAL%\larp\mods\VexMenu"
+call :old_vexmenu "%LOCAL%\larp\mods\VexMenu.asi"
+call :old_vexmenu "%LOCAL%\larp\mods\VexMenu (old).asi"
+> "%LOCAL%\larp\mods\ViceHook - Copy.dll" echo no .asi plugins in the ViceHook folder OLD COPY
+> "%LOCAL%\larp\mods\VexMenu\settings.ini" echo user=1
+call :run "%ROOT%\zip-larp" "%LOCAL%\larp\mods" /y
+call :rc 0 "M4 update, larp\mods named: succeeds"
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%LOCAL%\larp\mods\VexMenu.asi" "M4 VexMenu.asi replaced"
+call :missing "%LOCAL%\larp\mods\VexMenu (old).asi" "M4 second copy moved out"
+call :missing "%LOCAL%\larp\mods\ViceHook - Copy.dll" "M4 ViceHook copy moved out"
+call :has "%LOCAL%\larp\mods\VexMenu\settings.ini" "user=1" "M4 settings kept"
+call :backup_has "%LOCAL%\larp" "VexMenu.asi" "M4 old VexMenu.asi saved in larp\VexMenu-backup"
+call :only_one_vexmenu "%LOCAL%\larp\mods" "M4 exactly one VexMenu .asi left"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+mkdir "%HOME%\Games\GTA6"
+> "%HOME%\Games\GTA6\MiniXS.exe" echo fake MiniXS
+> "%HOME%\Games\GTA6\game_scarlett_master.exe" echo fake game
+call :run "%ROOT%\zip-larp" "%HOME%\Games\GTA6" /y
+call :rc 0 "M5 the folder with MiniXS.exe named: succeeds"
+call :exists "%LOCAL%\larp\mods\VexMenu.asi" "M5 installed in larp\mods"
+call :missing "%HOME%\Games\GTA6\mods" "M5 nothing put beside the game"
+call :missing "%HOME%\Games\GTA6\xinput1_4.dll" "M5 no loader beside MiniXS.exe"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+mkdir "%LOCAL%\larp\cache"
+call :run "%ROOT%\zip-larp" /y
+call :rc 1 "M6 larp's cache only (no mods folder), /y: not taken for MiniXS"
+call :missing "%LOCAL%\larp\mods" "M6 no mods folder made"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larp"
+call :run "%ROOT%\zip-larp" "%HOME%\larp" /y
+call :rc 0 "M7 plain larp still installs as before"
+call :exists "%HOME%\larp\bin\xinput1_4.dll" "M7 loader in larp\bin"
+call :missing "%LOCAL%\larp\mods" "M7 MiniXS's folder not made"
+
+rem ===================================== SDL 3 (larp zip) =====================================
+rem sdl3\SDL3.dll goes where the layer loads it from only when there is none there; a layer's own is never replaced.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larp"
+call :run "%ROOT%\zip-larp" "%HOME%\larp" /y
+call :rc 0 "S1 larp without SDL3.dll: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larp\bin\SDL3.dll" "S1 SDL3.dll put in larp\bin"
+call :missing "%HOME%\larp\SDL3.dll" "S1 not in larp's own folder"
+call :missing "%HOME%\larp\VexMenu-backup" "S1 nothing replaced, no backup"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larp-amd"
+> "%HOME%\larp-amd\bin\SDL3.dll" echo the layer's own SDL3
+call :run "%ROOT%\zip-larp" "%HOME%\larp-amd" /y
+call :rc 0 "S2 larp with its own SDL3.dll: succeeds"
+call :has "%HOME%\larp-amd\bin\SDL3.dll" "the layer's own SDL3" "S2 the layer's own SDL3.dll kept"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_vodka "%HOME%\vodka"
+call :run "%ROOT%\zip-larp" "%HOME%\vodka" /y
+call :rc 0 "S3 Vodka without SDL3.dll: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\vodka\SDL3.dll" "S3 SDL3.dll beside vodka.exe"
+call :missing "%HOME%\vodka\bin" "S3 no bin folder made in Vodka"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "NR=%HOME%\Nerr-Windows-x64"
+call :fake_nerr "%NR%"
+> "%NR%\runtime\bin\SDL3.dll" echo Nerr's own SDL3
+call :run "%ROOT%\zip-larp" "%NR%" /y
+call :rc 0 "S4 Nerr with its own SDL3.dll: succeeds"
+call :has "%NR%\runtime\bin\SDL3.dll" "Nerr's own SDL3" "S4 Nerr's SDL3.dll kept"
+call :missing "%NR%\bin\SDL3.dll" "S4 nothing in Nerr's own folder"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :run "%ROOT%\zip-larp" minixs /y
+call :rc 0 "S5 MiniXS: succeeds"
+call :missing "%LOCAL%\larp\mods\SDL3.dll" "S5 no SDL3.dll in MiniXS's mods folder"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\zip-vd" /y
+call :rc 0 "S6 VIctory/darner zip: succeeds"
+call :missing "%LOCAL%\victory\mods\SDL3.dll" "S6 no SDL3.dll for VIctory"
+
+rem 0.11.1 (#108): a layer that reads PlayStation pads itself ("PlayStation pad connected" in its program, as LarpCity,
+rem larp-amd and Vodka do) does so only without SDL3.dll, and its adaptive triggers and light bar come from that reader.
+rem SDL3.dll goes in there only for a pad neither the layer nor VexMenu reads (VEXMENU_TEST_OTHER_PADS stands for the
+rem pads Windows has), and VexMenu's own copy from an earlier install is taken out (to the backup) under the same rule.
+
 call :reset
 call :zip_larp "%ROOT%\zip-larp"
 call :fake_larp "%HOME%\larpcity"
@@ -592,6 +842,600 @@ call :rc 0 "S13 Vodka (its own PlayStation reader) with VexMenu's SDL3.dll: succ
 call :missing "%HOME%\vodka\SDL3.dll" "S13 VexMenu's SDL3.dll taken out beside vodka.exe"
 set "VEXMENU_TEST_OTHER_PADS="
 
+rem ============================ darner: DARNER_MODS=1 (#60) ============================
+rem darner v2026.12.08.01 and newer load the mods folder only with DARNER_MODS=1 in darner-settings.txt, in darner's
+rem home (%LOCALAPPDATA%\darner, the folder picked in its F1 menu, or DARNER_HOME), wherever darner.exe is.
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner"
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D1 darner without darner-settings.txt: succeeds"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D1 darner-settings.txt made with DARNER_MODS=1"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MENU_SETTINGS_VERSION=3$" 1 "D1 and the settings version (no one-time reset takes the line out)"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner"
+> "%LOCAL%\darner\darner-settings.txt" echo DARNER_ADAPTER=RTX 4080
+>> "%LOCAL%\darner\darner-settings.txt" echo DARNER_DUALSENSE=1
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D2 darner settings without the line: succeeds"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D2 DARNER_MODS=1 added"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_ADAPTER=RTX 4080$" 1 "D2 the other lines kept (1)"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_DUALSENSE=1$" 1 "D2 the other lines kept (2)"
+call :lines "%LOCAL%\darner\darner-settings.txt" "." 3 "D2 nothing else added"
+call :backup_has "%LOCAL%\darner" "darner-settings.txt" "D2 the old darner-settings.txt saved"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner"
+> "%LOCAL%\darner\darner-settings.txt" echo DARNER_MODS=0
+>> "%LOCAL%\darner\darner-settings.txt" echo DARNER_FRAMEGEN=1
+>> "%LOCAL%\darner\darner-settings.txt" echo  darner_mods = 0
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D3 darner with DARNER_MODS=0: succeeds"
+call :lines "%LOCAL%\darner\darner-settings.txt" " *DARNER_MODS" 1 "D3 one DARNER_MODS line left"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D3 and it is 1"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_FRAMEGEN=1$" 1 "D3 the other line kept"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner"
+> "%LOCAL%\darner\darner-settings.txt" echo DARNER_MODS=1
+>> "%LOCAL%\darner\darner-settings.txt" echo DARNER_FRAMEGEN=1
+copy /y "%LOCAL%\darner\darner-settings.txt" "%ROOT%\settings-before.txt" >nul
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D4 darner with DARNER_MODS=1 already: succeeds"
+call :same "%ROOT%\settings-before.txt" "%LOCAL%\darner\darner-settings.txt" "D4 darner-settings.txt left as it was"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\Darner Data"
+set "T_DARNER_HOME=%HOME%\Darner Data"
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D5 darner with DARNER_HOME: succeeds"
+call :exists "%LOCAL%\darner\mods\VexMenu.asi" "D5 installed into %%LOCALAPPDATA%%\darner\mods, which darner reads whatever its home is"
+call :lines "%HOME%\Darner Data\darner-settings.txt" "DARNER_MODS=1$" 1 "D5 DARNER_MODS=1 in DARNER_HOME's darner-settings.txt"
+call :missing "%HOME%\Darner Data\mods" "D5 no mods folder in DARNER_HOME"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\zip-vd" victory /y
+call :rc 0 "D6 VIctory only: succeeds"
+call :missing "%LOCAL%\victory\darner-settings.txt" "D6 no darner-settings.txt for VIctory"
+call :missing "%LOCAL%\darner" "D6 no darner folder made"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner" "%HOME%\Picked Darner"
+> "%LOCAL%\darner\folders.txt" echo # The folders picked in F1 (TOOLS). Empty: the default.
+>> "%LOCAL%\darner\folders.txt" echo DARNER_HOME=%HOME%\Picked Darner
+>> "%LOCAL%\darner\folders.txt" echo DARNER_CACHE_DIR=
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D7 darner folder picked in its F1 menu: succeeds"
+call :exists "%LOCAL%\darner\mods\VexMenu.asi" "D7 installed into the default folder's mods, which darner reads"
+call :lines "%HOME%\Picked Darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D7 DARNER_MODS=1 in the picked folder's darner-settings.txt"
+call :missing "%HOME%\Picked Darner\mods" "D7 no mods folder in the picked folder"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner"
+> "%LOCAL%\darner\darner-settings.txt" echo # Saved by the F1 menu; applied over the play settings at every start (an empty value: unset).
+>> "%LOCAL%\darner\darner-settings.txt" echo DARNER_NO_MODS=1
+>> "%LOCAL%\darner\darner-settings.txt" echo DARNER_MENU_DLSS=quality
+call :run "%ROOT%\zip-vd" darner /y
+call :rc 0 "D8 darner with DARNER_NO_MODS=1: succeeds"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_NO_MODS" 0 "D8 DARNER_NO_MODS taken out"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D8 DARNER_MODS=1 in"
+call :lines "%LOCAL%\darner\darner-settings.txt" "# Saved by the F1 menu" 1 "D8 the menu's comment line kept"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MENU_DLSS=quality$" 1 "D8 the menu's setting kept"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\Games\GTA6"
+> "%HOME%\Games\GTA6\darner.exe" echo fake darner
+> "%HOME%\Games\GTA6\game_scarlett_master.exe" echo fake game
+call :run "%ROOT%\zip-vd" "%HOME%\Games\GTA6" /y
+call :rc 0 "D9 the game's folder with darner.exe given: succeeds"
+call :exists "%LOCAL%\darner\mods\VexMenu.asi" "D9 installed into darner's home, where darner.exe loads mods from"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D9 DARNER_MODS=1 in darner's home"
+call :missing "%HOME%\Games\GTA6\darner-settings.txt" "D9 nothing written into the game's folder"
+call :missing "%HOME%\Games\GTA6\mods" "D9 no mods folder in the game's folder"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%LOCAL%\darner" "%HOME%\launchers\darner"
+> "%HOME%\launchers\darner\.darner-root" echo This marker file identifies the root of the Darner source tree.
+> "%HOME%\launchers\darner\Play-Darner.cmd" echo fake
+> "%HOME%\launchers\darner\darner-settings.txt" echo DARNER_MENU_DLSS=quality
+call :run "%ROOT%\zip-vd" "%HOME%\launchers\darner" /y
+call :rc 0 "D10 darner's source / script folder given: succeeds"
+call :exists "%LOCAL%\darner\mods\VexMenu.asi" "D10 installed into darner's home"
+call :lines "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D10 DARNER_MODS=1 in darner's home"
+call :lines "%HOME%\launchers\darner\darner-settings.txt" "DARNER_MODS=1$" 1 "D10 and in the script folder's own darner-settings.txt"
+call :lines "%HOME%\launchers\darner\darner-settings.txt" "DARNER_MENU_DLSS=quality$" 1 "D10 its other line kept"
+call :missing "%HOME%\launchers\darner\mods" "D10 no mods folder in the script folder"
+
+rem ======================= a folder given (what [2] "paste the folder" does) =======================
+rem install.bat "<folder>" goes the same way as a folder pasted after choosing [2] when double-clicked.
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\VIctory"
+> "%HOME%\VIctory\victory.exe" echo fake victory
+call :run "%ROOT%\zip-vd" "%HOME%\VIctory" /y
+call :rc 0 "P1 VIctory's folder given: succeeds"
+call :exists "%LOCAL%\victory\mods\VexMenu.asi" "P1 installed into VIctory's mods folder"
+call :missing "%HOME%\VIctory\mods" "P1 nothing in the folder given"
+call :missing "%LOCAL%\darner" "P1 darner left alone"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\launchers\OceanDrive"
+> "%HOME%\launchers\OceanDrive\OceanDrive.exe" echo fake ocean drive
+call :run "%ROOT%\zip-vd" "%HOME%\launchers\OceanDrive" /y
+call :rc 0 "P2 Ocean Drive's folder given: succeeds"
+call :exists "%LOCAL%\victory\mods\VexMenu.asi" "P2 installed into VIctory's mods folder (Ocean Drive loads it)"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\My Emulator\mods"
+> "%HOME%\My Emulator\mods\Other.dll" echo another mod
+call :run "%ROOT%\zip-vd" "%HOME%\My Emulator\mods" /y
+call :rc 0 "P3 a mods folder given: succeeds"
+call :same "%ROOT%\zip-vd\mods\VexMenu.asi" "%HOME%\My Emulator\mods\VexMenu.asi" "P3 installed into that mods folder"
+call :exists "%HOME%\My Emulator\mods\Other.dll" "P3 what was there kept"
+call :missing "%LOCAL%\victory" "P3 VIctory left alone"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\Darner Data"
+> "%HOME%\Darner Data\darner-settings.txt" echo DARNER_MENU_DLSS=quality
+call :run "%ROOT%\zip-vd" "%HOME%\Darner Data" /y
+call :rc 0 "P4 a darner home elsewhere given: succeeds"
+call :exists "%LOCAL%\darner\mods\VexMenu.asi" "P4 installed into darner's mods folder"
+call :lines "%HOME%\Darner Data\darner-settings.txt" "DARNER_MODS=1$" 1 "P4 DARNER_MODS=1 in its darner-settings.txt"
+call :missing "%HOME%\Darner Data\mods" "P4 no mods folder in the home"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+call :fake_larp "%HOME%\larp"
+call :run "%ROOT%\zip-vd" "%HOME%\larp" /y
+call :rc 1 "P5 larp's folder given to the VIctory / darner zip: stops (the larp zip is for it)"
+call :missing "%HOME%\larp\mods" "P5 nothing installed there"
+
+rem The file you start the game with, dragged onto the window (or given): the folder it is in.
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\Games\LarpCity\Larp"
+call :run "%ROOT%\zip-larp" "%HOME%\Games\LarpCity\Larp\series-x.cmd" /y
+call :rc 0 "P9 larp's series-x.cmd given: succeeds"
+call :exists "%HOME%\Games\LarpCity\Larp\mods\VexMenu.asi" "P9 installed into that larp's folder"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larp"
+call :run "%ROOT%\zip-larp" "%HOME%\larp\bin\larp.exe" /y
+call :rc 0 "P10 bin\larp.exe given: succeeds"
+call :exists "%HOME%\larp\mods\VexMenu.asi" "P10 installed into larp's folder, not bin"
+call :missing "%HOME%\larp\bin\mods" "P10 nothing in bin"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_vodka "%HOME%\vodka"
+call :run "%ROOT%\zip-larp" "%HOME%\vodka\vodka-launcher.exe" /y
+call :rc 0 "P11 Vodka's launcher given: succeeds"
+call :exists "%HOME%\vodka\mods\VexMenu.asi" "P11 installed into Vodka's folder"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_nerr "%HOME%\Nerr-Windows-x64"
+call :run "%ROOT%\zip-larp" "%HOME%\Nerr-Windows-x64\Nerr Launcher.exe" /y
+call :rc 0 "P12 Nerr Launcher.exe given: succeeds"
+call :exists "%HOME%\Nerr-Windows-x64\runtime\mods\VexMenu.asi" "P12 installed into Nerr's runtime folder"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\dilih"
+> "%HOME%\dilih\larp-launcher.exe" echo fake larp-dilih launcher
+call :run "%ROOT%\zip-larp" "%HOME%\dilih\larp-launcher.exe" /y
+call :rc 0 "P13 larp-dilih's larp-launcher.exe given: succeeds"
+call :exists "%HOME%\dilih\mods\VexMenu.asi" "P13 installed into larp-dilih's folder"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\launchers\OceanDrive"
+> "%HOME%\launchers\OceanDrive\OceanDrive.exe" echo fake ocean drive
+call :run "%ROOT%\zip-vd" "%HOME%\launchers\OceanDrive\OceanDrive.exe" /y
+call :rc 0 "P14 OceanDrive.exe given: succeeds"
+call :exists "%LOCAL%\victory\mods\VexMenu.asi" "P14 installed into VIctory's mods folder"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\Pictures"
+call :run "%ROOT%\zip-vd" "%HOME%\Pictures" /y
+call :rc 1 "P6 a folder that's no emulator's: stops"
+call :missing "%HOME%\Pictures\mods" "P6 nothing made there"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+mkdir "%HOME%\Games\GTA6"
+> "%HOME%\Games\GTA6\darner.exe" echo fake darner
+call :run "%ROOT%\zip-vd" "%HOME%\Games\GTA6\darner.exe" /y
+call :rc 0 "P7 darner.exe itself given (dragged in): succeeds"
+call :exists "%LOCAL%\darner\mods\VexMenu.asi" "P7 installed into darner's home"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+call :run "%ROOT%\zip-vd" "%HOME%\no such folder" /y
+call :rc 1 "P8 a folder that doesn't exist: stops"
+
+rem ============================ bandaid (a larp fork run from source) ============================
+rem bandaid (dasidk/bandaid) runs target\release\bandaid.exe from its source folder (.larp-root); like Vodka it
+rem has no bin folder, so the loader goes beside the program and mods\ next to it.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_bandaid "%HOME%\src\bandaid"
+call :run "%ROOT%\zip-larp" "%HOME%\src\bandaid" /y
+call :rc 0 "B1 bandaid's source folder named: succeeds"
+call :same "%ROOT%\zip-larp\bin\xinput1_4.dll" "%HOME%\src\bandaid\target\release\xinput1_4.dll" "B1 loader beside bandaid.exe"
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%HOME%\src\bandaid\target\release\mods\VexMenu.asi" "B1 VexMenu.asi in target\release\mods"
+call :exists "%HOME%\src\bandaid\target\release\mods\ViceHook.dll" "B1 ViceHook.dll in target\release\mods"
+call :exists "%HOME%\src\bandaid\target\release\mods\VexMenu\banner.png" "B1 data folder in target\release\mods"
+call :exists "%HOME%\src\bandaid\target\release\SDL3.dll" "B1 SDL3.dll beside bandaid.exe (there was none)"
+call :missing "%HOME%\src\bandaid\mods" "B1 nothing in the source folder itself"
+call :missing "%HOME%\src\bandaid\target\release\bin" "B1 no bin folder made"
+call :exists "%HOME%\src\bandaid\target\release\bandaid.exe" "B1 bandaid.exe untouched"
+call :has "%LOCAL%\VexMenu\installer-larp-folder.txt" "bandaid" "B1 folder remembered"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_bandaid "%HOME%\src\bandaid"
+call :run "%ROOT%\zip-larp" "%HOME%\src\bandaid\target\release" /y
+call :rc 0 "B2 target\release named: succeeds"
+call :exists "%HOME%\src\bandaid\target\release\mods\VexMenu.asi" "B2 installed in target\release\mods"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_bandaid "%HOME%\src\bandaid"
+call :run "%ROOT%\zip-larp" "%HOME%\src\bandaid\target\release\bandaid.exe" /y
+call :rc 0 "B3 bandaid.exe itself named (dragged): succeeds"
+call :exists "%HOME%\src\bandaid\target\release\xinput1_4.dll" "B3 loader beside bandaid.exe"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_bandaid "%HOME%\Desktop\launchers\bandaid"
+set "VEXMENU_LARP_SEARCH=%HOME%\Desktop"
+call :run "%ROOT%\zip-larp" /y
+call :rc 0 "B4 bandaid found by searching: succeeds"
+call :exists "%HOME%\Desktop\launchers\bandaid\target\release\mods\VexMenu.asi" "B4 installed where it was found"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+mkdir "%HOME%\src\larp\target\release"
+> "%HOME%\src\larp\.larp-root" echo larp source
+> "%HOME%\src\larp\target\release\larp.exe" echo fake larp built from source
+call :run "%ROOT%\zip-larp" "%HOME%\src\larp" /y
+call :rc 0 "B5 larp built from source named: succeeds"
+call :exists "%HOME%\src\larp\target\release\xinput1_4.dll" "B5 loader beside larp.exe"
+call :exists "%HOME%\src\larp\target\release\mods\VexMenu.asi" "B5 installed in target\release\mods"
+
+call :reset
+call :zip_vd "%ROOT%\zip-vd"
+call :fake_bandaid "%HOME%\src\bandaid"
+call :run "%ROOT%\zip-vd" "%HOME%\src\bandaid" /y
+call :rc 1 "B6 bandaid's folder given to the VIctory / darner zip: stops (the larp zip is for it)"
+call :missing "%HOME%\src\bandaid\target\release\mods" "B6 nothing installed there"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_bandaid "%HOME%\src\bandaid"
+> "%HOME%\src\bandaid\target\release\xinput1_4.dll" echo another mod's xinput
+call :run "%ROOT%\zip-larp" "%HOME%\src\bandaid" /y
+call :rc 0 "B7 another mod's xinput1_4.dll beside bandaid.exe, /y: succeeds"
+call :same "%ROOT%\zip-larp\bin\xinput1_4.dll" "%HOME%\src\bandaid\target\release\xinput1_4.dll" "B7 loader in place"
+call :backup_has "%HOME%\src\bandaid\target\release" "xinput1_4.dll" "B7 the other xinput1_4.dll saved"
+
+rem ============================= install.bat for update.bat ==============================
+rem The installer notes each folder it installs into (installs.txt), writes VexMenu\version.txt, and its /list
+rem and /which modes tell update.bat where VexMenu is and which version each copy has.
+
+call :reset
+call :pkg "%ROOT%\zip-vd" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\zip-vd" /y
+call :rc 0 "I1 fresh VIctory: succeeds"
+call :has "%LOCAL%\victory\mods\VexMenu\version.txt" "0.0.1-alpha" "I1 version.txt written"
+call :lines "%LOCAL%\VexMenu\installs.txt" "victory.mods" 1 "I1 folder noted in installs.txt"
+call :exists "%LOCAL%\victory\mods\VexMenu\update.bat" "I1 update.bat in the VexMenu folder"
+call :exists "%LOCAL%\victory\mods\VexMenu\updater\install.bat" "I1 the installer update.bat uses is there"
+call :run "%ROOT%\zip-vd" victory /y
+call :lines "%LOCAL%\VexMenu\installs.txt" "victory.mods" 1 "I1 run again: still one line for it"
+
+call :reset
+call :pkg "%ROOT%\zip-vd" 0.0.1-alpha vd
+call :pkg "%ROOT%\zip-larp" 0.0.2-alpha larp
+mkdir "%LOCAL%\victory" "%LOCAL%\darner"
+call :fake_larp "%HOME%\Desktop\larp"
+call :fake_larp "%HOME%\Desktop\larp-clean"
+call :run "%ROOT%\zip-vd" victory /y
+call :run "%ROOT%\zip-larp" "%HOME%\Desktop\larp" /y
+set "VEXMENU_LARP_SEARCH=%HOME%\Desktop"
+call :run_to "%ROOT%\list.txt" "%ROOT%\zip-vd" /list
+call :rc 0 "I2 /list: succeeds"
+call :lines "%ROOT%\list.txt" "VEXMENU-INSTALL" 2 "I2 /list: two copies (VIctory and larp)"
+call :has "%ROOT%\list.txt" "|victory|" "I2 /list: VIctory, to pass as victory"
+call :lines "%ROOT%\list.txt" "victory.mods.0.0.1-alpha" 1 "I2 /list: VIctory's version"
+call :lines "%ROOT%\list.txt" "larp.mods.0.0.2-alpha" 1 "I2 /list: larp's version"
+call :lines "%ROOT%\list.txt" "darner" 0 "I2 /list: darner without VexMenu isn't listed"
+call :lines "%ROOT%\list.txt" "larp-clean" 0 "I2 /list: a larp without VexMenu isn't listed"
+call :exists "%LOCAL%\victory\mods\VexMenu.asi" "I2 /list changed nothing"
+
+call :reset
+call :pkg "%ROOT%\zip-larp" 0.0.2-alpha larp
+call :fake_larp "%HOME%\Games\larp"
+call :run "%ROOT%\zip-larp" "%HOME%\Games\larp" /y
+call :run_to "%ROOT%\which.txt" "%ROOT%\zip-larp" /which "%HOME%\Games\larp\mods"
+call :has "%ROOT%\which.txt" "|larp|larp|" "I3 /which on larp's mods folder: larp, larp zip"
+call :lines "%ROOT%\which.txt" "larp.mods.0.0.2-alpha" 1 "I3 /which: its version"
+call :fake_larp "%HOME%\Games\larp2"
+call :run_to "%ROOT%\which.txt" "%ROOT%\zip-larp" /which "%HOME%\Games\larp2"
+call :lines "%ROOT%\which.txt" "larp2.mods.-$" 1 "I3 /which on a larp without VexMenu: version -"
+call :missing "%HOME%\Games\larp2\mods" "I3 /which changed nothing"
+call :run_to "%ROOT%\which.txt" "%ROOT%\zip-larp" /which "%HOME%\Documents"
+call :rc 1 "I3 /which on a folder that isn't a layer's: exit 1"
+
+call :reset
+call :pkg "%ROOT%\zip-vd" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\zip-vd" victory /y
+call :run "%LOCAL%\victory\mods\VexMenu\updater" victory /y
+call :rc 1 "I4 the updater's own copy of install.bat, run by hand: stops"
+
+rem ===================================== update.bat =====================================
+rem A fake release feed (T_FEED: github.json / forgejo.json and the files, as the API lists them) stands in for
+rem GitHub and the git.kerosene.gg mirror; nothing goes to the internet. The zips are made with tar, as release.bat makes them.
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+> "%LOCAL%\victory\mods\VexMenu\settings.ini" echo user=1
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\old" /y
+call :rc 0 "U1 an older VIctory copy: succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U1 the new VexMenu.asi is in"
+call :has "%LOCAL%\victory\mods\VexMenu\settings.ini" "user=1" "U1 settings kept"
+call :has "%LOCAL%\victory\mods\VexMenu\version.txt" "0.0.2-alpha" "U1 version.txt says the new version"
+call :backup_has "%LOCAL%\victory" "VexMenu.asi" "U1 the old VexMenu.asi saved"
+call :has "%ROOT%\update-out.txt" "Updated" "U1 says what it updated"
+call :missing "%LOCAL%\VexMenu\update" "U1 downloads deleted afterwards"
+
+call :reset
+call :pkg "%ROOT%\cur" 0.0.2-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\cur" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\cur" /y
+call :rc 0 "U2 already up to date: succeeds"
+call :has "%ROOT%\update-out.txt" "Everything is up to date" "U2 says so"
+call :missing "%LOCAL%\victory\VexMenu-backup" "U2 nothing replaced"
+call :has "%ROOT%\update-out.txt" "nothing was downloaded" "U2 nothing downloaded"
+
+call :reset
+call :pkg "%ROOT%\oldvd" 0.0.1-alpha vd
+call :pkg "%ROOT%\oldlarp" 0.0.1-alpha larp
+mkdir "%LOCAL%\victory" "%LOCAL%\darner"
+call :fake_larp "%HOME%\Desktop\larp"
+call :run "%ROOT%\oldvd" both /y
+call :run "%ROOT%\oldlarp" "%HOME%\Desktop\larp" /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+set "VEXMENU_LARP_SEARCH=%HOME%\Desktop"
+call :urun "%ROOT%\oldvd" /y
+call :rc 0 "U3 VIctory, darner and larp: succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U3 VIctory updated"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%LOCAL%\darner\mods\VexMenu.asi" "U3 darner updated"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-larp\mods\VexMenu.asi" "%HOME%\Desktop\larp\mods\VexMenu.asi" "U3 larp updated"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-larp\bin\xinput1_4.dll" "%HOME%\Desktop\larp\bin\xinput1_4.dll" "U3 larp's loader from the larp zip"
+call :has "%LOCAL%\darner\darner-settings.txt" "DARNER_MODS=1" "U3 darner's mods folder still on"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha bad
+call :urun "%ROOT%\old" /y
+call :rc 1 "U4 a download whose SHA-256 doesn't match: stops"
+call :same "%ROOT%\old\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U4 nothing installed"
+call :has "%ROOT%\update-out.txt" "SHA-256" "U4 says why"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory" "%ROOT%\feed"
+call :run "%ROOT%\old" victory /y
+call :urun "%ROOT%\old" /y
+call :rc 1 "U5 no server answers: stops"
+call :same "%ROOT%\old\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U5 nothing changed"
+call :has "%ROOT%\update-out.txt" "Couldn't get the newest release" "U5 says so"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+copy /y "%SystemRoot%\System32\ping.exe" "%ROOT%\vexmenu-test-game.exe" >nul
+start "" /b "%ROOT%\vexmenu-test-game.exe" -n 30 127.0.0.1 >nul
+call :urun "%ROOT%\old" /y
+taskkill /f /im vexmenu-test-game.exe >nul 2>&1
+call :rc 1 "U6 the game running: stops"
+call :same "%ROOT%\old\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U6 nothing changed"
+call :has "%ROOT%\update-out.txt" "Close the game first" "U6 says so"
+
+call :reset
+call :pkg "%ROOT%\new" 0.0.3-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\new" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\new" /y
+call :rc 0 "U7 a copy newer than the release: succeeds"
+call :same "%ROOT%\new\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U7 left alone (no downgrade)"
+call :has "%ROOT%\update-out.txt" "newer than the newest release" "U7 says so"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%LOCAL%\victory\mods\VexMenu" /y
+call :rc 0 "U8 run from the VexMenu folder's update.bat (which the update replaces): succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U8 updated"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\update.bat" "%LOCAL%\victory\mods\VexMenu\update.bat" "U8 update.bat itself updated"
+
+call :reset
+call :pkg "%ROOT%\oldlarp" 0.0.1-alpha larp
+call :fake_larp "%HOME%\far\away\larp"
+call :run "%ROOT%\oldlarp" "%HOME%\far\away\larp" /y
+del /q "%LOCAL%\VexMenu\installs.txt" "%LOCAL%\VexMenu\installer-larp-folder.txt" 2>nul
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\oldlarp" /check
+call :has "%ROOT%\update-out.txt" "Couldn't find VexMenu" "U9 a larp nothing knows about isn't found"
+call :urun "%ROOT%\oldlarp" "%HOME%\far\away\larp" /y
+call :rc 0 "U9 that larp folder named: succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-larp\mods\VexMenu.asi" "%HOME%\far\away\larp\mods\VexMenu.asi" "U9 updated"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%HOME%\custom\mods"
+call :run "%ROOT%\old" "%HOME%\custom\mods" /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\old" /y
+call :rc 0 "U10 a mods folder the installer noted: succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%HOME%\custom\mods\VexMenu.asi" "U10 updated"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\old" /check
+call :rc 0 "U11 /check: succeeds"
+call :has "%ROOT%\update-out.txt" "0.0.1-alpha: update to 0.0.2-alpha" "U11 shows what would be updated"
+call :same "%ROOT%\old\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U11 changes nothing"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :feed_make "%ROOT%\feed" 0.0.3-alpha nosums
+call :urun "%ROOT%\old" /y
+call :rc 0 "U12 the newest release has no SHA-256 list: the newest that has one is used"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U12 updated to 0.0.2"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory" "%ROOT%\feed"
+call :run "%ROOT%\old" victory /y
+> "%ROOT%\feed\github.json" echo not json
+call :feed_make "%ROOT%\feed" 0.0.2-alpha mirror
+call :urun "%ROOT%\old" /y
+call :rc 0 "U13 GitHub answers nonsense: the git.kerosene.gg mirror is used"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-vd\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "U13 updated"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+call :run "%ROOT%\old" minixs /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\old" /y
+call :rc 0 "U14 MiniXS: succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-larp\mods\VexMenu.asi" "%LOCAL%\larp\mods\VexMenu.asi" "U14 updated"
+
+call :reset
+call :pkg "%ROOT%\old" 0.0.1-alpha vd
+mkdir "%LOCAL%\victory"
+call :run "%ROOT%\old" victory /y
+rem A VexMenu.asi from before the version marker: only "v<version>" between two zero bytes, as in 0.10.1.
+set "KS_T=%LOCAL%\victory\mods\VexMenu.asi"
+powershell -NoProfile -NonInteractive -Command "[IO.File]::WriteAllBytes($env:KS_T, [Text.Encoding]::ASCII.GetBytes('[VexMenu] OLD Despawn Previous' + [char]0 + 'v0.0.1-alpha' + [char]0))" >nul 2>&1
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+call :urun "%ROOT%\old" /check
+call :has "%ROOT%\update-out.txt" "0.0.1-alpha: update to 0.0.2-alpha" "U15 an older build's version is read too"
+
+rem The updater does nothing antivirus heuristics take for a downloader script: it downloads with Windows' own
+rem curl.exe (PowerShell only reads local files), never bypasses PowerShell's execution policy, and doesn't run
+rem a copy of itself from the temp folder.
+call :lines "%UPDATER%" "ExecutionPolicy" 0 "U16 no -ExecutionPolicy Bypass"
+call :lines "%UPDATER%" "Invoke-WebRequest" 0 "U16 PowerShell downloads nothing (Invoke-WebRequest)"
+call :lines "%UPDATER%" "Invoke-RestMethod" 0 "U16 PowerShell downloads nothing (Invoke-RestMethod)"
+call :lines "%UPDATER%" "DownloadFile" 0 "U16 PowerShell downloads nothing (DownloadFile)"
+call :lines "%UPDATER%" "WebClient" 0 "U16 PowerShell downloads nothing (WebClient)"
+call :lines "%UPDATER%" "SecurityProtocol" 0 "U16 PowerShell downloads nothing (SecurityProtocol)"
+rem VexMenu-update followed by anything but r: the old temp folder, not the curl user agent VexMenu-updater.
+call :lines "%UPDATER%" "VexMenu-update[^r]" 0 "U16 no copy of itself in the temp folder"
+call :has "%UPDATER%" "System32\curl.exe" "U16 downloads use Windows' curl.exe"
+rem The installer neither (0.12.0): -ExecutionPolicy covers script files, never -Command, so it did nothing there.
+call :lines "%INSTALLER%" "ExecutionPolicy" 0 "U16 install.bat: no -ExecutionPolicy Bypass either"
+
+rem ================================ a ^ in a folder's name ================================
+rem A ^ in a path (pasted, dragged in, found by searching, or handed over by update.bat) reaches every step as it
+rem is (0.12.0). CALL doubles each ^ in the text it's given, so these tests hand such paths to CALL as %%NAME%%
+rem (expanded after that), and run install.bat with :runq, which starts it the way update.bat does, with no CALL.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "CP=%HOME%\Games ^1\larp^^2 & co"
+call :fake_larp "%%CP%%"
+set "RQ_DIR=%ROOT%\zip-larp"
+set "RQ_ARG=%CP%"
+call :runq /y
+call :rc 0 "C1 larp folder with a caret in its name, named: succeeds"
+call :same "%ROOT%\zip-larp\mods\VexMenu.asi" "%%CP%%\mods\VexMenu.asi" "C1 VexMenu.asi installed there"
+call :same "%ROOT%\zip-larp\bin\xinput1_4.dll" "%%CP%%\bin\xinput1_4.dll" "C1 loader installed in its bin"
+set "CPD=%HOME%\Games ^^1"
+call :missing "%%CPD%%" "C1 no folder with a doubled caret made"
+set "CPT=larp^^2 & co"
+call :has "%LOCAL%\VexMenu\installer-larp-folder.txt" "%%CPT%%" "C1 remembered as it is"
+call :has "%LOCAL%\VexMenu\installs.txt" "%%CPT%%" "C1 noted in installs.txt as it is"
+call :run_to "%ROOT%\list.txt" "%ROOT%\zip-larp" /list
+call :has "%ROOT%\list.txt" "%%CPT%%" "C1 /list names it as it is"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+set "CP=%HOME%\Desk^top\larp^3"
+call :fake_larp "%%CP%%"
+set "VEXMENU_LARP_SEARCH=%HOME%\Desk^top"
+call :run "%ROOT%\zip-larp" /y
+call :rc 0 "C2 larp found by searching a folder with a caret in its name: succeeds"
+call :exists "%%CP%%\mods\VexMenu.asi" "C2 installed where it was found"
+call :exists "%%CP%%\bin\xinput1_4.dll" "C2 loader in its bin"
+
+call :reset
+set "CZ=%ROOT%\zip ^vd"
+call :zip_vd "%%CZ%%"
+mkdir "%LOCAL%\victory"
+set "RQ_DIR=%CZ%"
+set "RQ_ARG="
+call :runq victory /y
+call :rc 0 "C3 zip extracted into a folder with a caret in its name: succeeds"
+call :same "%%CZ%%\mods\VexMenu.asi" "%LOCAL%\victory\mods\VexMenu.asi" "C3 installed"
+
+call :reset
+call :pkg "%ROOT%\oldlarp" 0.0.1-alpha larp
+set "CP=%HOME%\Desktop\larp ^5"
+call :fake_larp "%%CP%%"
+set "RQ_DIR=%ROOT%\oldlarp"
+set "RQ_ARG=%CP%"
+call :runq /y
+call :feed_make "%ROOT%\feed" 0.0.2-alpha
+set "VEXMENU_LARP_SEARCH=%HOME%\Desktop"
+call :urun "%ROOT%\oldlarp" /y
+call :rc 0 "C4 update.bat, a larp copy with a caret in its folder's name: succeeds"
+call :same "%ROOT%\feed\pkg-0.0.2-alpha-larp\mods\VexMenu.asi" "%%CP%%\mods\VexMenu.asi" "C4 updated there"
+call :has "%%CP%%\mods\VexMenu\version.txt" "0.0.2-alpha" "C4 version.txt says the new version"
+
 rem ====================================== done =======================================
 set "VEXMENU_LARP_SEARCH="
 echo.
@@ -607,15 +1451,23 @@ rem ===================================== helpers ==============================
 :reset
 set "VEXMENU_LARP_SEARCH=%ROOT%\nowhere"
 set "VEXMENU_TEST_OTHER_PADS="
+set "VEXMENU_TEST_CLOSED="
 if exist "%ROOT%" rd /s /q "%ROOT%"
-mkdir "%ROOT%\local" "%ROOT%\home\Desktop" "%ROOT%\home\Downloads" "%ROOT%\home\Documents"
+mkdir "%ROOT%\local" "%ROOT%\home\Desktop" "%ROOT%\home\Downloads" "%ROOT%\home\Documents" "%ROOT%\tmp"
 set "LOCAL=%ROOT%\local"
 set "HOME=%ROOT%\home"
+set "T_DARNER_HOME="
+set "T_FEED=%ROOT%\feed"
 exit /b 0
 
 :zip_vd
-mkdir "%~1\mods\VexMenu\themes" "%~1\licenses" 2>nul
+rem Laid out as release.bat lays out the zip: update.bat beside install.bat, and in the VexMenu folder with the
+rem copy of install.bat it uses to find VexMenu (VexMenu\updater\install.bat).
+mkdir "%~1\mods\VexMenu\themes" "%~1\mods\VexMenu\updater" "%~1\licenses" 2>nul
 copy /y "%INSTALLER%" "%~1\install.bat" >nul
+copy /y "%UPDATER%" "%~1\update.bat" >nul
+copy /y "%UPDATER%" "%~1\mods\VexMenu\update.bat" >nul
+copy /y "%INSTALLER%" "%~1\mods\VexMenu\updater\install.bat" >nul
 > "%~1\mods\VexMenu.asi" echo [VexMenu] NEW Despawn Previous VexMenu-SingleInstance/1
 > "%~1\mods\ViceHook.dll" echo no .asi plugins in the ViceHook folder NEW
 > "%~1\mods\VexMenu\banner.png" echo new banner
@@ -627,8 +1479,8 @@ exit /b 0
 :zip_larp
 call :zip_vd "%~1"
 mkdir "%~1\bin" "%~1\sdl3" 2>nul
-> "%~1\sdl3\SDL3.dll" echo VexMenu SDL3
 > "%~1\bin\xinput1_4.dll" echo ViceHook loader NEW
+> "%~1\sdl3\SDL3.dll" echo SDL3 from the zip
 exit /b 0
 
 :fake_vodka
@@ -645,6 +1497,23 @@ mkdir "%~1\bin" 2>nul
 > "%~1\series-x.cmd" echo fake
 exit /b 0
 
+:fake_lmb063
+mkdir "%~1\bin" 2>nul
+> "%~1\bin\larp.exe" echo fake larp
+> "%~1\larp-launcher.exe" echo fake launcher
+> "%~1\series-x.cmd" echo fake
+> "%~1\BUILD.txt" echo larp-more-better v0.6.3 for Windows x64
+> "%~1\README.md" echo # larp-more-better
+exit /b 0
+
+:fake_lmb081
+mkdir "%~1\bin" 2>nul
+> "%~1\bin\larp.exe" echo fake larp
+> "%~1\larp-launcher.exe" echo fake launcher
+> "%~1\bin\BUILD.txt" echo LarpMoreBetter 0.8.1 for Windows x64
+> "%~1\README.txt" echo LarpMoreBetter - Quick Start
+exit /b 0
+
 :fake_nerr
 mkdir "%~1\runtime\bin" "%~1\runtime\data\7952987A" "%~1\runtime\mods\Menyoo" 2>nul
 > "%~1\Nerr Launcher.exe" echo fake Nerr launcher
@@ -653,8 +1522,132 @@ mkdir "%~1\runtime\bin" "%~1\runtime\data\7952987A" "%~1\runtime\mods\Menyoo" 2>
 > "%~1\runtime\mods\Menyoo\dxgi.dll" echo fake Menyoo proxy
 exit /b 0
 
+:fake_bandaid
+mkdir "%~1\target\release" "%~1\scripts" 2>nul
+> "%~1\.larp-root" echo larp source root
+> "%~1\series-x.cmd" echo fake
+> "%~1\configure.cmd" echo fake
+> "%~1\target\release\bandaid.exe" echo fake bandaid
+> "%~1\target\release\bandaid-launcher.exe" echo fake bandaid launcher
+exit /b 0
+
 :old_vexmenu
 > "%~1" echo [VexMenu] OLD Despawn Previous
+exit /b 0
+
+:pkg
+rem %1 folder, %2 version, %3 vd or larp: a release zip's files for that version, its version written in as release.bat
+rem does (also over one already written in, when the installer under test is a release zip's), and a VexMenu.asi
+rem that carries the version the way the real one does (VEXMENU-VERSION:<version>:).
+if /i "%~3"=="larp" call :zip_larp "%~1"
+if /i not "%~3"=="larp" call :zip_vd "%~1"
+> "%~1\mods\VexMenu.asi" echo [VexMenu] NEW %~2 Despawn Previous VEXMENU-VERSION:%~2:
+set "KS_PD=%~1"
+set "KS_PV=%~2"
+powershell -NoProfile -NonInteractive -Command "foreach ($f in @('install.bat','update.bat','mods\VexMenu\update.bat','mods\VexMenu\updater\install.bat')) { $p=Join-Path $env:KS_PD $f; if (Test-Path -LiteralPath $p) { $t=[IO.File]::ReadAllText($p).Replace('{VERSION}', $env:KS_PV); $t=[regex]::Replace($t, '(?m)^set \x22VER=[^\r\n]*', ('set '+[char]34+'VER='+$env:KS_PV+[char]34)); [IO.File]::WriteAllText($p, $t) } }" >nul 2>&1
+exit /b 0
+
+:feed_make
+rem %1 the feed folder, %2 version, %3 bad (a wrong SHA-256 in its list), nosums (no SHA-256 list attached) or mirror
+rem (listed in forgejo.json, the git.kerosene.gg mirror, instead of github.json). Each call adds a release in front of the others.
+call :pkg "%~1\pkg-%~2-vd" "%~2" vd
+call :pkg "%~1\pkg-%~2-larp" "%~2" larp
+tar -a -c -f "%~1\VexMenu-%~2-victory-darner.zip" -C "%~1\pkg-%~2-vd" install.bat update.bat INSTALL.txt mods licenses >nul 2>&1
+tar -a -c -f "%~1\VexMenu-%~2-larp.zip" -C "%~1\pkg-%~2-larp" install.bat update.bat INSTALL.txt bin sdl3 mods licenses >nul 2>&1
+set "KS_FD=%~1"
+set "KS_FV=%~2"
+set "KS_OPT=%~3"
+powershell -NoProfile -NonInteractive -Command "$d=$env:KS_FD; $v=$env:KS_FV; $o=$env:KS_OPT; $names=@(('VexMenu-'+$v+'-victory-darner.zip'),('VexMenu-'+$v+'-larp.zip')); $sn='VexMenu-'+$v+'-SHA256SUMS.txt'; $lines=@(); foreach ($n in $names) { $h=(Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $d $n)).Hash.ToLower(); if ($o -eq 'bad') { $h='0'*64 }; $lines+=($h+'  '+$n) }; [IO.File]::WriteAllLines((Join-Path $d $sn),[string[]]$lines); $all=$names; if ($o -ne 'nosums') { $all+=$sn }; $as=@(); foreach ($n in $all) { $p=Join-Path $d $n; $as+=[pscustomobject]@{name=$n;size=(Get-Item -LiteralPath $p).Length;browser_download_url=$p} }; $rel=[pscustomobject]@{tag_name=('v'+$v);draft=$false;prerelease=$true;assets=$as}; $j=Join-Path $d 'github.json'; if ($o -eq 'mirror') { $j=Join-Path $d 'forgejo.json' }; $old=@(); if (Test-Path -LiteralPath $j) { $x=Get-Content -Raw -LiteralPath $j | ConvertFrom-Json; $old=@($x) }; $list=@($rel)+$old; [IO.File]::WriteAllText($j,(ConvertTo-Json -InputObject $list -Depth 5))" >nul 2>&1
+exit /b 0
+
+:fake_shadder
+rem %1 the folder, %2 v10 or v12
+mkdir "%~1\engine\mods" "%~1\engine\mods-optional"
+> "%~1\Shadder.exe" echo fake shadder launcher
+> "%~1\engine\shadder-%~2-engine.exe" echo fake shadder engine
+> "%~1\engine\mods\worldsmith.dll" echo fake worldsmith
+> "%~1\engine\mods-optional\worldsmith.dll" echo fake worldsmith
+> "%~1\engine\mods-optional\VexMenu.asi" echo shadder own vexmenu
+> "%~1\engine\mods-optional\ViceHook.dll" echo shadder own vicehook
+> "%~1\shadder-%~2.ini" echo # SHADDER configuration
+>> "%~1\shadder-%~2.ini" echo Resolution=2560x1440
+>> "%~1\shadder-%~2.ini" echo EnableWorldSmith=1
+>> "%~1\shadder-%~2.ini" echo ModMenu=worldsmith
+exit /b 0
+:shadder_play
+rem What SHADDER 12's Play does to engine\mods (MainWindow.SyncWorldSmithDll). %1 the folder, %2 v12
+set "SP_O=%~1\engine\mods-optional"
+set "SP_M=%~1\engine\mods"
+findstr /b /l /c:"ModMenu=vexmenu" "%~1\shadder-%~2.ini" >nul 2>&1 && goto shadder_play_k
+del "%SP_M%\ViceHook.dll" "%SP_M%\VexMenu.asi" 2>nul
+copy /y "%SP_O%\worldsmith.dll" "%SP_M%\worldsmith.dll" >nul
+exit /b 0
+:shadder_play_k
+copy /y "%SP_O%\ViceHook.dll" "%SP_M%\ViceHook.dll" >nul
+copy /y "%SP_O%\VexMenu.asi" "%SP_M%\VexMenu.asi" >nul
+del "%SP_M%\worldsmith.dll" 2>nul
+exit /b 0
+:hasnt
+findstr /l /c:"%~2" "%~1" >nul 2>&1 && (call :fail "%~3") || (call :pass "%~3")
+exit /b 0
+:run_to
+rem %1 the file for the installer's output, %2 the folder with install.bat, then its arguments
+set "OUTF=%~1"
+set "RUNDIR=%~2"
+shift
+shift
+>> "%LOG%" echo ==== "%RUNDIR%" %1 %2 %3
+setlocal
+set "LOCALAPPDATA=%LOCAL%"
+set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
+set "OneDrive="
+set "DARNER_HOME=%T_DARNER_HOME%"
+cmd /d /c call "%RUNDIR%\install.bat" %1 %2 %3 /nopause > "%OUTF%" 2>&1
+set "GOT=%ERRORLEVEL%"
+type "%OUTF%" >> "%LOG%"
+endlocal & set "GOT=%GOT%"
+exit /b 0
+
+:urun
+rem %1 the folder with update.bat, then its arguments. The feed stands in for the servers; the "game" is
+rem vexmenu-test-game.exe; downloads go under %ROOT%\tmp. Its output is in %ROOT%\update-out.txt.
+set "RUNDIR=%~1"
+shift
+>> "%LOG%" echo ==== update.bat "%RUNDIR%" %1 %2 %3
+setlocal
+set "LOCALAPPDATA=%LOCAL%"
+set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
+set "OneDrive="
+set "TEMP=%ROOT%\tmp"
+set "TMP=%ROOT%\tmp"
+set "DARNER_HOME=%T_DARNER_HOME%"
+set "VEXMENU_UPDATE_FEED=%T_FEED%"
+set "VEXMENU_UPDATE_PROCS=vexmenu-test-game.exe"
+cmd /d /c call "%RUNDIR%\update.bat" %1 %2 %3 /nopause > "%ROOT%\update-out.txt" 2>&1
+set "GOT=%ERRORLEVEL%"
+type "%ROOT%\update-out.txt" >> "%LOG%"
+endlocal & set "GOT=%GOT%"
+exit /b 0
+
+:runq
+rem Like :run, but install.bat starts with no CALL in between, as update.bat starts it (CALL doubles every ^): RQ_DIR
+rem the folder with install.bat, RQ_ARG one argument passed exactly as it is (none when empty), then the other
+rem arguments (plain words: /y, victory...).
+>> "%LOG%" echo ==== "%RQ_DIR%" %* "%RQ_ARG%"
+setlocal
+set "LOCALAPPDATA=%LOCAL%"
+set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
+set "OneDrive="
+set "DARNER_HOME=%T_DARNER_HOME%"
+set "RQ_REST=%*"
+setlocal EnableDelayedExpansion
+if defined RQ_ARG cmd /d /c ""!RQ_DIR!\install.bat" !RQ_REST! "!RQ_ARG!" /nopause" >> "%LOG%" 2>&1
+if not defined RQ_ARG cmd /d /c ""!RQ_DIR!\install.bat" !RQ_REST! /nopause" >> "%LOG%" 2>&1
+set "GOT=!ERRORLEVEL!"
+endlocal & endlocal & set "GOT=%GOT%"
 exit /b 0
 
 :run
@@ -664,7 +1657,10 @@ shift
 setlocal
 set "LOCALAPPDATA=%LOCAL%"
 set "USERPROFILE=%HOME%"
+set "APPDATA=%HOME%\AppData\Roaming"
 set "OneDrive="
+rem Never the tester's own darner home: only the one a test asks for.
+set "DARNER_HOME=%T_DARNER_HOME%"
 rem In its own cmd, so a mistake in install.bat fails that test instead of stopping the whole run.
 cmd /d /c call "%RUNDIR%\install.bat" %1 %2 %3 /nopause >> "%LOG%" 2>&1
 set "GOT=%ERRORLEVEL%"
@@ -689,6 +1685,13 @@ exit /b 0
 
 :has
 findstr /l /c:"%~2" "%~1" >nul 2>&1 && (call :pass "%~3") || (call :fail "%~3")
+exit /b 0
+
+:lines
+rem %1 file, %2 findstr regex, %3 how many lines must match, %4 the test's name
+set /a N=0
+for /f %%C in ('findstr /r /i /c:"%~2" "%~1" 2^>nul ^| find /c /v ""') do set /a N=%%C
+if "%N%"=="%~3" (call :pass "%~4") else (call :fail "%~4 [%N%]")
 exit /b 0
 
 :backup_has

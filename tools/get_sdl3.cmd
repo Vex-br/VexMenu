@@ -1,5 +1,5 @@
 @echo off
-rem Kerosene - puts SDL 3 (the official Windows x64 build from libsdl.org) in build\sdl3\, for the larp zip.
+rem VexMenu - puts SDL 3 (the official Windows x64 build from libsdl.org) in build\sdl3\, for the larp zip.
 rem
 rem Why: larp (CNF) reads PlayStation, Switch and most other pads only when SDL3.dll is in its bin folder, and its
 rem package doesn't include it (its forks ship their own). The larp zip carries this copy in sdl3\, and install.bat
@@ -26,7 +26,7 @@ if exist "build\sdl3\SDL3.dll" if exist "build\sdl3\LICENSE.txt" (
 echo Fetching SDL %SDLVER% ^(Windows x64^) from libsdl-org's GitHub releases...
 if not exist build\sdl3 mkdir build\sdl3
 powershell -NoProfile -NonInteractive -Command ^
-  "$ErrorActionPreference='Stop'; $z=Join-Path $env:TEMP 'kerosene-sdl3.zip'; $d=Join-Path $env:TEMP 'kerosene-sdl3';" ^
+  "$ErrorActionPreference='Stop'; $z=Join-Path $env:TEMP 'vexmenu-sdl3.zip'; $d=Join-Path $env:TEMP 'vexmenu-sdl3';" ^
   "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;" ^
   "Invoke-WebRequest -UseBasicParsing -Uri '%URL%' -OutFile $z;" ^
   "if ((Get-FileHash -Algorithm SHA256 $z).Hash.ToLower() -ne '%ZIPSHA%') { Write-Host 'The download is not the SDL %SDLVER% release (SHA-256 differs).'; exit 2 }" ^

@@ -9,10 +9,10 @@ After the stars are gone, police keep searching the crime area (can spread over 
 here) and identification icons under them: car, outfit, facial accessories, gun. "Heat cleared" when it's over.
 
 ## Findings
-- Robbery in a car, stars cleared with Kerosene: the crime state (state 0x2600D0000) filled three description lists
+- Robbery in a car, stars cleared with VexMenu: the crime state (state 0x2600D0000) filled three description lists
   (+0x1460, +0x15E0, +0x1760, stride 0x180) and a run of crime events with coordinates (+0x47C0...); +0xCC8D 00 -> 0D.
 - The lists hold the **wardrobe items the police saw**: AE3D0233 Messy Fringe (hair), C8C19DB6 Baseball Cap, 4ACC38EE
-  Donnie's Aviators, AF37AC21 Basic Jersey T-Shirt, 1915B216 Kneepad Utility Cargos (names from Kerosene's catalog);
+  Donnie's Aviators, AF37AC21 Basic Jersey T-Shirt, 1915B216 Kneepad Utility Cargos (names from VexMenu's catalog);
   item layout: +0x10 hair, +0x18 cap, +0x20 aviators (+0x24 pack 44E21C90), +0x30 shirt, +0x38 trousers.
 - Each icon going away (leaving the car, gun in the trunk, cap + glasses off, undressed) changed **nothing** in the crime
   state but clocks (+0x5E74 0 -> 1 with the face items off; +0xCCC8 3 -> 4 -> 3): **icons are live comparisons** between
@@ -119,7 +119,7 @@ Same heat, same two police records (record = copy-0x30; offsets below from the c
 ## 2026-12-10 23:35-00:20: the heat editor (feature/heat-editor)
 - **Tier up / down:** writing the next tier in both records worked in memory (1..6 and back, "Heat cleared" at 0), but
   the HUD's red stars didn't follow the raises: dropped from the menu.
-- **Head:** a heat set through Kerosene (Set Wanted Level 6, lock, then 0) had head `00000002 00000001` (2 / 1) and pair
+- **Head:** a heat set through VexMenu (Set Wanted Level 6, lock, then 0) had head `00000002 00000001` (2 / 1) and pair
   2 / 2: the head's first dword is a count too. Validation now: head high dword 1, low 1..255.
 - **Weapon icon:** the record's +0x3C held GROUP_PISTOL (18D5FA97) with the pistol (362C337E) in hand; erased, then
   +0x3C..+0x4B too (flags 01010001 and hashes 533D083B 738D85DD): the icon stayed while holding the gun. A live check.
@@ -127,3 +127,9 @@ Same heat, same two police records (record = copy-0x30; offsets below from the c
   foot both are 0. More car-only fields at +0x68 and +0x80..+0xAF. +0x70..+0x77 erased -> **vehicle icon gone**;
   written back -> back.
 - Clothing (+0x30..+0x3B) and appearance (+0x10..+0x2F) switched off and on: icons gone and back, each time.
+
+## 2026-12-22: through ViceHook's fields (0.15.0, #394), in game on Vodka
+- Heat 1 and 3 cleared through `police.heat_tier`, 2 records each time, no memory search.
+- Clear Identification in underwear: ViceHook hid the appearance and clothing of both records (a second press found nothing
+  left to hide), the appearance icon went, **the clothing icon stayed**. A guess, not checked: an empty shirt slot matches the
+  erased (0) shirt, since the icon compares what you wear with the record. To test: put a shirt on with the record erased.

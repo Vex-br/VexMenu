@@ -8,9 +8,9 @@ import stat
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OFFICIAL_SHA256 = "8e30717aecf466633bc9ca058170e75a6cb30553d0585643ba00c863b0623d9c"
-OFFICIAL_SOURCE = "https://github.com/ACDevkit/Kerosene/releases/tag/v0.11.1-alpha"
-VERSION = "0.12.0-alpha"
+OFFICIAL_SHA256 = "480609eb6048bfa68319c38ed4b0310e8ff0346d68ae27d82520bc67fb3f90bc"
+OFFICIAL_SOURCE = "https://github.com/ACDevkit/Kerosene/releases/tag/v0.15.0-alpha"
+VERSION = "0.15.0-alpha"
 PRIVATE = {"settings.ini", "favorites.txt", "outfits.ini", "bodyshape.ini", "state.ini", "bookmarks.txt", "loadouts.txt",
            "keybinds.ini", "saved_npcs.ini", "saved_looks.ini", "vehicles_saved.ini", "wear_look.ini"}
 
@@ -70,13 +70,13 @@ def main():
 
     data = ROOT / "data"
     shipped = ("locales", "pricedown", "themes", "titles", "xmas", "vehicle_previews")
-    top = {"banner.png", "locations.txt", "peds.txt", "scenarios.txt", "vehicles.txt", "weapons.txt", "vehicle_parts.txt", "vehicle_model_parts.txt"}
+    top = {"banner.png", "locations.txt", "peds.txt", "scenarios.txt", "vehicles.txt", "weapons.txt", "vehicle_parts.txt", "vehicle_model_parts.txt", "objects.txt", "items.txt", "locations_surveyed.txt"}
     for path in sorted(data.rglob("*")):
         checked(path, data)
         if not path.is_file():
             continue
         rel = path.relative_to(data)
-        if rel.name.lower() in PRIVATE or path.suffix.lower() not in {".png", ".txt", ".ini"}:
+        if rel.name.lower() in PRIVATE or path.suffix.lower() not in {".png", ".txt", ".ini", ".gif", ".ttf", ".jpg", ".webp", ".json"}:
             raise ValueError(f"Unexpected data file: {rel}")
         if len(rel.parts) == 1:
             if rel.name not in top:
@@ -87,11 +87,11 @@ def main():
 
     files["PROVENIENCIA.txt"] = ("\n".join((
         f"VexMenu {VERSION}. Release x64 compilada localmente.",
-        "Base do Kerosene: 9bdbe083cf141b024b1a0d1a8f1f73c627dfc84e.",
+        "Base do Kerosene: d1bac5431bc6fce2d0a369a011ee87c4ebad871a.",
         f"Release original: {OFFICIAL_SOURCE}",
         f"SHA-256 ZIP oficial LARP: {OFFICIAL_SHA256}",
         "xinput1_4.dll: bin/xinput1_4.dll no ZIP oficial.",
-        "mods/ViceHook.dll: mods/ViceHook.dll no ZIP oficial (ViceHook 0.3.4).",
+        "mods/ViceHook.dll: mods/ViceHook.dll no ZIP oficial (ViceHook 0.33.0).",
         "O pacote do Vodka usa a SDL3 fornecida pelo próprio Vodka.",
         "",
     ))).encode("utf-8")

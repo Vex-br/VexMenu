@@ -100,7 +100,6 @@ std::string g_why;
 // ---- the game: its calls, one function each (the simulator has its own versions further down) -----------------------
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
-constexpr uint32_t kImageSize = 0x0B06D000u;
 constexpr uint64_t kResolveRva = 0x0526E340, kModelRva = 0x000BF810, kLookRva = 0x05B56080, kRecordRva = 0x02778940,
                    kDressRva = 0x019E4E60, kResidentRva = 0x019E4DD0;
 constexpr uint32_t kModelInfoOff = 0x20;  // CPed -> its model's record
@@ -109,7 +108,7 @@ constexpr uint32_t kStampOff = 0x3D8;     // outfit record -> the stamp DirectEq
 constexpr uint32_t kNoModel = 0x3FFFFF;
 constexpr uint8_t kWholeLook = 2;         // DirectEquipItem mode: the whole look
 
-const uint8_t kResolveSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8};
+const uint8_t kResolveSig[] = {0x56, 0x48, 0x83, 0xEC, 0x20, 0xE8, 0x86, 0x8F, 0x1C, 0xFB, 0x48, 0x85};
 const uint8_t kModelSig[] = {0x56, 0x57, 0x55, 0x53, 0x48, 0x85, 0xC9, 0x74, 0x4B, 0x44, 0x8B, 0x15};
 const uint8_t kLookSig[] = {0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE, 0xC7, 0x41, 0x08, 0x00, 0x00, 0x03, 0xFF};
 const uint8_t kRecordSig[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8D, 0x74, 0x24, 0x28, 0x48, 0x89, 0xCA};
@@ -144,13 +143,12 @@ bool check() {
     if (g_state) return g_state > 0;
     g_state = -1;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
-    uint32_t pe = 0, stamp = 0, size = 0;
+    uint32_t pe = 0, stamp = 0;
     if (!g_base || !readable(g_base, 0x400)) { g_why = "game image not found"; return false; }
     memcpy(&pe, reinterpret_cast<const void*>(g_base + 0x3C), 4);
     if (pe < 0x40 || pe > 0x1000 || !readable(g_base + pe, 0x60)) { g_why = "game image unreadable"; return false; }
     memcpy(&stamp, reinterpret_cast<const void*>(g_base + pe + 8), 4);
-    memcpy(&size, reinterpret_cast<const void*>(g_base + pe + 0x18 + 0x38), 4);
-    if (stamp != VEXMENU_GAME_BUILD || size != kImageSize) { g_why = "needs game build 1.0.2.1"; return false; }
+    if (stamp != VEXMENU_GAME_BUILD) { g_why = "needs game build 1.0.2.1"; return false; }
     if (!same(kResolveRva, kResolveSig, sizeof kResolveSig) || !same(kModelRva, kModelSig, sizeof kModelSig) ||
         !same(kLookRva, kLookSig, sizeof kLookSig) || !same(kRecordRva, kRecordSig, sizeof kRecordSig) ||
         !same(kDressRva, kDressSig, sizeof kDressSig) || !same(kResidentRva, kResidentSig, sizeof kResidentSig)) {
@@ -272,6 +270,26 @@ int gamePed(const Ped& p, const Target& t, uint64_t* ped) {
     return *ped && modelInfo(*ped) == t.self ? 1 : 0;
 }
 int gameDress(uint64_t ped, const Held& h) { return guardedDress(ped, h.key); }
+// Kit pins: look 0 of the model as a key, asked for with the wardrobe's request (its +4 is the model's kit hash, so the
+// game streams and registers the kit; RE_REPORT 2.3). 1 asked, 0 no such model / look, -1 unavailable.
+int gamePin(uint64_t model, std::string* why) {
+    uint32_t number = 0;
+    uint64_t record = 0;
+    const int r = guardedModel(model, &number, &record);
+    if (r < 0) { if (why) *why = "the game's model lookup faulted (switched off for this session)"; return -1; }
+    if (!r) { if (why) *why = "that model isn't in the game's model list"; return 0; }
+    alignas(16) uint8_t key[16];
+    int got = -1;
+    for (int i = 0; i < 3 && got < 0; ++i) got = guardedLook(number, 0, key);
+    uint32_t id = 0;
+    memcpy(&id, key, 4);
+    if (got < 0 || !id) { if (why) *why = "that model has no look of its own"; return 0; }
+    metaped::PieceKey k;
+    memcpy(&k.lo, key, 8);
+    memcpy(&k.hi, key + 8, 4);
+    if (metaped::requestPiece(k, why)) return 1;
+    return metaped::canWear(nullptr) ? 0 : -1;
+}
 }  // namespace
 
 #else  // the simulator, and builds that aren't MSVC: a stand-in for the game (tests only: tests/sim/sim.cpp sets these)
@@ -283,6 +301,8 @@ int simRefusals = 0;                            // the next dress calls the game
 int simDresses = 0, simAsks = 0, simDressCalls = 0;
 uint64_t simLastDonor = 0;  // the model whose look the last dressing put on (0: the ped's own)
 std::function<void(const Ped&, int)> simDress;  // what putting look N on does to the ped's look
+std::set<uint64_t> simPinned;                   // kit pins (0.12.0): the models asked for
+std::function<void(uint64_t)> simPin;           // what asking for a model's look does (the test registers its kit's items)
 namespace {
 bool gameCheck(std::string* why) {
     if (simOn) return true;
@@ -326,6 +346,13 @@ int gameResident(const Held& h) { return h.readyAt > 0 && util::now() >= h.ready
 int gamePed(const Ped& p, const Target& t, uint64_t* ped) {
     *ped = p.a;
     return game::exists(p) && game::modelOf(p) == t.self ? 1 : 0;
+}
+int gamePin(uint64_t model, std::string* why) {
+    if (!simOn) { if (why) *why = "needs game build 1.0.2.1"; return -1; }
+    if (!model) { if (why) *why = "that model isn't in the game's model list"; return 0; }
+    simPinned.insert(model);
+    if (simPin) simPin(model);
+    return 1;
 }
 int gameDress(uint64_t, const Held& h) {
     ++simDressCalls;
@@ -381,6 +408,10 @@ bool ids(const Target& t, std::vector<uint32_t>* out, std::string* why) {
 }  // namespace
 
 bool supported(std::string* why) { return gameCheck(why); }
+int pinKit(uint64_t model, std::string* why) {
+    if (!gameCheck(why)) return -1;
+    return gamePin(model, why);
+}
 
 bool list(const Ped& p, std::vector<uint32_t>* out, std::string* why) {
     out->clear();

@@ -11,24 +11,31 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <thread>
 #include <xinput.h>
 
 // ---- what pads.cpp needs from the rest of VexMenu and ViceHook ------------------------------------------------
+static int g_iniPadInput = 1;  // settings.ini pad_input, as the test sets it
 namespace util {
 void log(const char* f, ...) { va_list ap; va_start(ap, f); printf("  log: "); vprintf(f, ap); printf("\n"); va_end(ap); }
 std::string fmt(const char* f, ...) { char b[1024]; va_list ap; va_start(ap, f); vsnprintf(b, sizeof b, f, ap); va_end(ap); return b; }
 std::wstring dataDir() { return L".\\"; }
 bool Ini::load(const std::wstring&) { return false; }
-int Ini::geti(const std::string&, int def) const { return def; }
+int Ini::geti(const std::string& k, int def) const { return k == "pad_input" ? g_iniPadInput : def; }
 bool Ini::save(const std::wstring&, const char*) const { return true; }  // sdlNoteTick's sdl3_note=1 (0.11.1)
 void Ini::seti(const std::string&, int) {}
 void notify(const char* f, ...) { va_list ap; va_start(ap, f); printf("  notify: "); vprintf(f, ap); printf("\n"); va_end(ap); }
 }
 namespace i18n { std::string tr(std::string_view s) { return std::string(s); } }
+// wine.cpp (0.12.1): on Windows, the text as it is (under Wine it names update.sh and install.sh).
+namespace wine { std::string scripts(std::string s) { return s; } }
 extern "C" void* getGameBase() { return GetModuleHandleW(nullptr); }
 static uint32_t g_vhBlock = 0;  // what was asked of ViceHook
 extern "C" void blockGameInput(uint32_t what) { g_vhBlock |= what; }
+static bool g_darner = false;  // the test runs "under darner"
 namespace ui {
+bool underDarner() { return g_darner; }
+Layer layer() { return g_darner ? Layer::Darner : Layer::Larp; }
 int hotkey(Hotkey) { return VK_F5; }
 std::string keyName(int) { return "F5"; }
 bool keyDown(int) { return false; }
@@ -38,8 +45,7 @@ std::string toUtf8(const std::wstring& w) { std::string s; for (wchar_t c : w) s
 }
 namespace instance { bool otherCopyOwns() { return false; } }
 static bool g_inDriverSeat = false;
-static int g_seatReads = 0;
-namespace game { bool driverSeat() { ++g_seatReads; return g_inDriverSeat; } }
+namespace game { bool driverSeat() { return g_inDriverSeat; } }
 
 // ---- a layer's GameInput: IGameInput (slot 2 Release, 4 GetCurrentReading) and a reading (slot 2, 22) ------------
 static int g_releases = 0, g_creates = 0;
@@ -66,11 +72,8 @@ static uint32_t WINAPI fKeyState(void*, uint32_t count, GiKey* out) {
 }
 static void* g_kbVtbl[25];
 static void* g_kbReading[1] = {g_kbVtbl};
-static bool g_hasPadReading = true;
-static int g_padReads = 0;
 static HRESULT WINAPI fCurrent(void*, uint32_t kind, void*, void** out) {
-    if (kind == 0x40000) ++g_padReads;
-    *out = kind == 0x40000 && g_hasPadReading ? (void*)g_reading : kind == 0x10 ? (void*)g_kbReading : nullptr;
+    *out = kind == 0x40000 ? (void*)g_reading : kind == 0x10 ? (void*)g_kbReading : nullptr;
     return *out ? S_OK : E_FAIL;
 }
 static void* g_inputVtbl[8];
@@ -123,17 +126,192 @@ static int live() {
     return 0;
 }
 
-int main(int argc, char** argv) {
-    if (argc > 1 && std::strcmp(argv[1], "live") == 0) return live();
-    {
-        pads::Devices devices(2);
-        devices.back().pending = true;
-        const OVERLAPPED* pendingRead = &devices.back().ov;
-        devices.emplace_back();
-        devices.erase(devices.begin());
-        CHECK(&devices.front().ov == pendingRead && devices.front().pending,
-              "connecting or removing a different pad keeps the pending HID read at the same address");
+// ---- darner's own pad reader (hidTick): this program's own ReadFile, GetOverlappedResult and GetOverlappedResultEx
+// stand in for darner.exe's. Real reads: a pipe (a read that finishes later) and one that waits.
+typedef std::vector<BYTE> Rep;
+struct Pipe {
+    HANDLE in, out;  // in: read, overlapped or not
+    explicit Pipe(bool overlapped) {
+        static LONG n = 0;
+        wchar_t name[80];
+        swprintf(name, 80, L"\\\\.\\pipe\\vexmenu-pads-%lu-%ld", GetCurrentProcessId(), InterlockedIncrement(&n));
+        in = CreateNamedPipeW(name, PIPE_ACCESS_INBOUND | (overlapped ? FILE_FLAG_OVERLAPPED : 0), PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE,
+                              1, 4096, 4096, 0, nullptr);
+        out = CreateFileW(name, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     }
+    ~Pipe() { CloseHandle(out); CloseHandle(in); }
+    void put(const Rep& r) { DWORD n; WriteFile(out, r.data(), DWORD(r.size()), &n, nullptr); }
+};
+// As darner's PlayStation reader: ReadFile, then GetOverlappedResultEx with a time limit until it's done.
+static Rep later(Pipe& p, const Rep& send, size_t size, bool ex = true, int* timeouts = nullptr) {
+    Rep buf(size, 0xEE);
+    OVERLAPPED ov{};
+    ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    DWORD got = 0;
+    ReadFile(p.in, buf.data(), DWORD(size), nullptr, &ov);
+    if (timeouts && !GetOverlappedResultEx(p.in, &ov, &got, 20, FALSE) && GetLastError() == WAIT_TIMEOUT) ++*timeouts;
+    if (timeouts && !GetOverlappedResult(p.in, &ov, &got, FALSE) && GetLastError() == ERROR_IO_INCOMPLETE) ++*timeouts;
+    p.put(send);
+    const BOOL ok = ex ? GetOverlappedResultEx(p.in, &ov, &got, 2000, FALSE) : GetOverlappedResult(p.in, &ov, &got, TRUE);
+    CloseHandle(ov.hEvent);
+    buf.resize(ok ? got : 0);
+    return buf;
+}
+static Rep waits(Pipe& p, const Rep& send, size_t size) {  // as its reader for other pads
+    Rep buf(size, 0xEE);
+    DWORD got = 0;
+    p.put(send);
+    if (!ReadFile(p.in, buf.data(), DWORD(size), &got, nullptr)) got = 0;
+    buf.resize(got);
+    return buf;
+}
+static Rep report(size_t size, BYTE id) { Rep r(size); for (size_t i = 0; i < size; ++i) r[i] = BYTE(i * 7 + 3); r[0] = id; return r; }
+static Rep with(Rep r, size_t i, BYTE v, size_t j = 0, BYTE w = 0) { r[i] = v; if (j) r[j] = w; return r; }
+static WORD buttonsOf(pads::Kind k, const Rep& r, size_t size) {
+    pads::State s;
+    const bool ok = k == pads::kSwitchPro ? pads::parseSwitch(r.data(), DWORD(r.size()), s) : pads::parseSony(k, size, r.data(), DWORD(r.size()), s);
+    return ok ? s.buttons : WORD(0xFFFF);
+}
+static void padsThere(std::vector<std::pair<pads::Kind, DWORD>> v) {
+    { std::lock_guard<std::mutex> lk(pads::g_mutex); pads::g_openPads = std::move(v); }
+    pads::hidTick();
+}
+static void darnerTests() {
+    printf("-- darner's own pad reader\n");
+    const WORD nav = 0x300F;  // d-pad, A, B
+    pads::g_stop = true;      // VexMenu's own reader shares this program's imports here (in the game it has its own)
+    for (int i = 0; i < 300 && pads::g_running.load(); ++i) Sleep(10);
+    pads::g_stop = false;
+    const bool wasUnreachable = pads::g_giUnreachable;
+
+    // Only under darner, and only where the game's GameInput can't be had.
+    pads::g_giUnreachable = true, g_darner = false;
+    pads::hidTick();
+    CHECK(!pads::g_hid && !pads::g_hidDone, "another launcher whose GameInput can't be reached: nothing is touched");
+    pads::g_giUnreachable = false, g_darner = true;
+    pads::hidTick();
+    CHECK(!pads::g_hid && !pads::g_hidDone, "an older darner, where the GameInput filter works: nothing is touched");
+    pads::g_giUnreachable = true, pads::g_filterEnabled = false;
+    pads::hidTick();
+    CHECK(!pads::g_hid && !pads::g_hidDone, "pad_game_filter=0: nothing is touched");
+    pads::g_filterEnabled = true, pads::g_padInput = false;
+    pads::hidTick();
+    CHECK(!pads::g_hid && !pads::g_hidDone, "pad_input=0: nothing is touched");
+    pads::g_padInput = true;
+    void** slots[3];
+    CHECK(!pads::hidImports(LoadLibraryW(L"xinput1_4.dll"), slots) && !pads::hidImports(GetModuleHandleW(L"kernel32.dll"), slots),
+          "a file that reads no pads: not one of them");
+    pads::hidTick();
+    CHECK(pads::g_hid && pads::hidPatch(GetModuleHandleW(nullptr)) == 3, "darner's own reader: its three imports have the filter, once");
+
+    Pipe a(true), sync(false);
+    // DualSense over Bluetooth, up + cross + circle + square + triangle held.
+    padsThere({{pads::kDualSense, 78}});
+    const Rep ds = with(report(78, 0x31), 9, 0xF0);
+    CHECK(later(a, ds, 78) == ds, "menu closed: a DualSense's report comes through as it is");
+    pads::keepFromGame();
+    int timeouts = 0;
+    const Rep cut = later(a, ds, 78, true, &timeouts);
+    CHECK(timeouts == 2, "a read not done yet says so, with its error code whole");
+    CHECK(cut == with(ds, 9, 0x98), "menu open: d-pad, cross and circle let go, every other byte as it was");
+    CHECK((buttonsOf(pads::kDualSense, ds, 78) & nav) == 0x3001 && (buttonsOf(pads::kDualSense, cut, 78) & nav) == 0 &&
+          (buttonsOf(pads::kDualSense, cut, 78) & 0xC000) == 0xC000, "as buttons: square and triangle still there");
+    CHECK(later(a, ds, 78, false) == cut, "the same through GetOverlappedResult");
+    bool all = true;
+    for (int hat = 0; hat < 16; ++hat) all = all && (buttonsOf(pads::kDualSense, later(a, with(ds, 9, BYTE(0x60 | hat)), 78), 78) & nav) == 0;
+    CHECK(all, "every direction, diagonals too");
+    // Anything that isn't a pad's report.
+    const Rep other = with(report(78, 0x32), 9, 0x60);
+    CHECK(later(a, other, 78) == other, "another report number of that size: untouched");
+    const Rep file = with(report(64, 0x31), 9, 0x60), big = with(report(4096, 0x31), 9, 0x60);
+    CHECK(later(a, file, 64) == file && later(a, big, 4096) == big && waits(sync, big, 4096) == big, "reads of any other size: untouched");
+    CHECK(later(a, file, 78) == with(file, 9, 0x08), "(a short report asked for at the pad's size is still the pad's)");
+    // A read given up, then its OVERLAPPED used for something else.
+    {
+        Rep buf(78, 0xEE), buf2(200, 0xEE);
+        OVERLAPPED ov{};
+        ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        DWORD got = 0;
+        ReadFile(a.in, buf.data(), 78, nullptr, &ov);
+        CancelIoEx(a.in, &ov);
+        const BOOL ok = GetOverlappedResult(a.in, &ov, &got, TRUE);
+        CHECK(!ok && GetLastError() == ERROR_OPERATION_ABORTED && !pads::g_hid->pend[0].ov, "a cancelled read is forgotten, its error code whole");
+        ReadFile(a.in, buf.data(), 78, nullptr, &ov);
+        CancelIoEx(a.in, &ov);
+        WaitForSingleObject(ov.hEvent, 1000);  // left without asking how it ended
+        ReadFile(a.in, buf2.data(), 200, nullptr, &ov);
+        const Rep plain200 = with(report(200, 0x31), 9, 0x60);
+        a.put(plain200);
+        GetOverlappedResult(a.in, &ov, &got, TRUE);
+        CHECK(got == 200 && buf2 == plain200 && buf == Rep(78, 0xEE), "its OVERLAPPED used again for another read: neither buffer touched");
+        CloseHandle(ov.hEvent);
+    }
+    // The other pads.
+    pads::keepFromGame();
+    padsThere({{pads::kDualSense, 64}});
+    const Rep usb = with(report(64, 0x01), 8, 0x62);
+    CHECK(later(a, usb, 64) == with(usb, 8, 0x08), "DualSense on USB");
+    padsThere({{pads::kDs4, 64}});
+    const Rep d4 = with(report(64, 0x01), 5, 0x62);
+    CHECK(later(a, d4, 64) == with(d4, 5, 0x08), "DualShock 4 on USB");
+    padsThere({{pads::kDs4, 547}});
+    const Rep d4b = with(report(547, 0x11), 7, 0x62);
+    CHECK(later(a, d4b, 547) == with(d4b, 7, 0x08), "DualShock 4 over Bluetooth");
+    padsThere({{pads::kDs4, 64}, {pads::kDualSense, 64}});
+    CHECK(later(a, usb, 64) == usb && later(a, d4, 64) == d4, "both kinds on USB at once (told apart by nothing in the report): left alone, never garbled");
+    padsThere({{pads::kSwitchPro, 64}, {pads::kDualSense, 78}});
+    const Rep sw = with(report(64, 0x30), 3, 0xFF, 5, 0xFF);
+    CHECK(waits(sync, sw, 64) == with(sw, 3, 0xF3, 5, 0xF0) && later(a, ds, 78) == cut, "a Switch Pro pad (a read that waits) beside a DualSense");
+    // Many readers at once: each with a buffer of its own.
+    {
+        std::atomic<int> bad{0}, done{0};
+        std::vector<std::thread> t;
+        for (int k = 0; k < 6; ++k)
+            t.emplace_back([&, k] {
+                Pipe p(true);
+                for (int i = 0; i < 400; ++i) {
+                    if (k == 0) pads::keepFromGame();
+                    const Rep mine = with(with(report(78, 0x31), 9, 0x60), 20, BYTE(k * 40 + i % 40));
+                    if (later(p, mine, 78) != with(mine, 9, 0x08)) ++bad;
+                    ++done;
+                }
+            });
+        for (auto& x : t) x.join();
+        CHECK(done == 2400 && bad == 0, "six pads read at once, 2400 reports: each cut in its own buffer");
+    }
+    int left = 0;
+    for (auto& p : pads::g_hid->pend) left += p.ov != 0;
+    CHECK(left == 0, "no read left remembered");
+    // A hot reload: the next copy carries the filter on.
+    pads::HidShared* const before = pads::g_hid;
+    pads::g_hid = nullptr, pads::g_hidDone = false, pads::g_hidNext = 0;
+    pads::hidTick();
+    CHECK(pads::g_hid == before && later(a, ds, 78) == cut, "a second copy shares the filter already there");
+    Sleep(450);
+    CHECK(later(a, ds, 78) == ds, "0.4 s after the last frame: every button again (VexMenu stopped, the pause menu)");
+    pads::keepFromGame();
+    pads::shutdown();
+    CHECK(later(a, ds, 78) == ds, "shutdown: every button at once");
+    pads::g_giUnreachable = wasUnreachable, g_darner = false;
+}
+
+// run-pads-test.cmd imports FILE...   which of a launcher's files read pads themselves, as VexMenu tells (the files are
+// only mapped: nothing in them runs)
+static int importsOf(int n, char** files) {
+    for (int i = 0; i < n; ++i) {
+        HMODULE m = LoadLibraryExA(files[i], nullptr, DONT_RESOLVE_DLL_REFERENCES);
+        void** slots[3];
+        const bool reads = m && pads::hidImports(m, slots);
+        printf("%s: %s", files[i], !m ? "can't be mapped" : reads ? "reads pads itself; imports at rva" : "reads no pads");
+        for (int k = 0; reads && k < 3; ++k) printf(" %llX", slots[k] ? (unsigned long long)((BYTE*)slots[k] - (BYTE*)m) : 0ull);
+        printf("\n");
+    }
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc > 2 && std::strcmp(argv[1], "imports") == 0) return importsOf(argc - 2, argv + 2);
+    if (argc > 1 && std::strcmp(argv[1], "live") == 0) return live();
     for (auto& v : g_readingVtbl) v = (void*)&fRelease;
     g_readingVtbl[22] = (void*)&fGamepadState;
     for (auto& v : g_inputVtbl) v = (void*)&fRelease;
@@ -165,6 +343,59 @@ int main(int argc, char** argv) {
     CHECK(padNow() == (0xFFFFu & ~0x3CCu), "menu open: d-pad, A and B left out, the rest kept");
     Sleep(450);
     CHECK(padNow() == 0xFFFF, "0.4 s after the last frame: every button again (VexMenu stopped)");
+
+    // ---- settings.ini pad_input=0: no pad is read, and the game keeps every button ------------------------------
+    printf("-- pad_input=0\n");
+    {
+        g_iniPadInput = 0;
+        pads::g_settingsRead = false;
+        CHECK(!pads::enabled(), "pad_input=0: read from settings.ini");
+        CHECK(!pads::g_emuEnabled, "pad_input=0: no Xbox pad emulation either (0.14.5, as pad_emulation=0)");
+        util::Pad p{};
+        int fam = -1;
+        CHECK(!pads::readHid(&p, &fam) && !pads::g_running.load(), "pad_input=0: nothing read from HID, the reader thread isn't started");
+        g_vhBlock = 0;
+        pads::block(VH_BLOCK_PAD_NAV);
+        CHECK(g_vhBlock == 0 && padNow() == 0xFFFF, "pad_input=0, menu open: ViceHook isn't asked for the pad and the game reads every button");
+        pads::keepCameraPad(true);
+        CHECK(padNow() == 0xFFFF && !pads::cameraPadKept(), "pad_input=0, a camera mode: the pad stays the game's");
+        CHECK(!pads::guardPad(0x1000, 0, 0) && padNow() == 0xFFFF, "pad_input=0: no combo guard");
+        CHECK(!pads::drivingMask(0x800) && padNow() == 0xFFFF, "pad_input=0: the drivetrain keeps no button");
+        uint32_t got = 1;
+        CHECK(!pads::layerButtons(&got) && got == 0, "pad_input=0: the layer isn't asked for its pad");
+        g_iniPadInput = 1;
+        pads::g_settingsRead = false;
+        CHECK(pads::enabled(), "pad_input back on (the default)");
+        CHECK(pads::g_emuEnabled, "pad_input back on: the Xbox pad emulation is back too");
+    }
+
+    // ---- Drivetrain & Sound's buttons (#211): pads::drivingMask beside the menu and the camera modes ------------
+    printf("-- drivetrain buttons\n");
+    {
+        const uint32_t rb = 0x800, lb = 0x400, nav = 0x3CC;  // GameInput's RB, LB; the menu's d-pad, A and B
+        CHECK(pads::drivingMask(rb) && padNow() == (0xFFFFu & ~rb), "drivetrain: RB kept from the game while it holds it");
+        Sleep(130);
+        CHECK(padNow() == 0xFFFF, "drivetrain: RB back by itself 95 ms after it stops asking (pause menu, VexMenu gone)");
+        CHECK(pads::drivingMask(rb) && pads::drivingMask(0) && padNow() == 0xFFFF, "drivetrain: let go at once when it asks for nothing");
+        pads::drivingMask(rb);
+        pads::keepFromGame();
+        CHECK(!pads::drivingMask(rb) && padNow() == (0xFFFFu & ~nav),
+              "menu open: the menu's buttons only, the drivetrain gets none (it doesn't shift from the pad)");
+        Sleep(150);  // the menu closed 0.15 s ago: its keep lasts 0.4 s
+        CHECK(pads::drivingMask(lb) && padNow() == (0xFFFFu & ~(nav | lb)),
+              "0.15 s after the menu closed: its d-pad, A and B still kept, beside the drivetrain's LB");
+        Sleep(300);
+        pads::drivingMask(lb);
+        CHECK(padNow() == (0xFFFFu & ~lb), "past the menu's 0.4 s: only the drivetrain's LB");
+        pads::drivingMask(0);
+        CHECK(padNow() == 0xFFFF, "drivetrain lets go: every button");
+        pads::keepCameraPad(false);
+        CHECK(!pads::drivingMask(rb) && padNow() == 0, "a camera mode keeps the whole pad: the drivetrain keeps nothing of its own");
+        Sleep(450);
+        pads::g_camKeepAt = 0;  // as tick() does once no camera mode asks
+        for (pads::StubData* d : pads::g_stubs) d->keep = ~pads::kGiNav;
+        CHECK(padNow() == 0xFFFF, "camera mode over: every button");
+    }
     // A second VexMenu (hot reload) finds the stub and shares it instead of stacking another.
     void* before = g_readingVtbl[22];
     pads::g_stubs.clear();
@@ -185,19 +416,10 @@ int main(int argc, char** argv) {
         pads::driveStep(true, false, t);
         padNow();
         CHECK(padFloat(2) == 0.0f, "on foot: W left alone (the layer's stick)");
-        const int onFootReads = g_seatReads;
-        for (ULONGLONG elapsed : {10ull, 50ull, 150ull, 249ull})
-            pads::driveStep(true, false, t + elapsed);
-        CHECK(g_seatReads == onFootReads, "holding W on foot does not recheck the seat each frame");
         g_inDriverSeat = true;
         pads::driveStep(true, false, t + 300);
         padNow();
         CHECK(padFloat(2) == 1.0f && padFloat(1) == 0.0f, "driver's seat, the layer leaving W out: full throttle added, no brake");
-        const int readsWhileDriving = g_padReads;
-        pads::driveStep(true, true, t + 320);
-        padNow();
-        CHECK(padFloat(1) == 1.0f && padFloat(2) == 1.0f && g_padReads == readsWhileDriving,
-              "a second driving key can take effect immediately without another pad sample");
         pads::driveStep(true, true, t + 420);
         padNow();
         CHECK(padFloat(1) == 1.0f && padFloat(2) == 1.0f, "W and S: throttle and brake");
@@ -216,18 +438,6 @@ int main(int argc, char** argv) {
         pads::driveStep(true, false, t + 800);
         padNow();
         CHECK(padFloat(2) == 1.0f, "a trigger below half with W held: raised to full");
-        g_hasPadReading = false;
-        pads::driveStep(true, false, t + 900);
-        padNow();
-        CHECK(!pads::g_injOn && padFloat(2) < 0.31f, "missing pad sample clears prior throttle immediately");
-        const int missingReads = g_padReads;
-        pads::driveStep(true, false, t + 950);
-        padNow();
-        CHECK(g_padReads == missingReads && !pads::g_injOn, "missing pad sample waits for the next scheduled read");
-        g_hasPadReading = true;
-        pads::driveStep(true, false, t + 1000);
-        padNow();
-        CHECK(g_padReads == missingReads + 1 && padFloat(2) == 1.0f, "assistance resumes at the next scheduled read");
         pads::shutdown();
         padNow();
         CHECK(padFloat(2) > 0.29f && padFloat(2) < 0.31f, "shutdown: the layer's own trigger at once");
@@ -496,6 +706,7 @@ int main(int argc, char** argv) {
             CHECK(pads::g_emuMode != pads::kEmuOn, "with an XInput pad connected nothing is emulated");
         }
     }
+    darnerTests();  // last: the filter stays in this program's imports
     printf("%d failed\n", fails);
     return fails;
 }

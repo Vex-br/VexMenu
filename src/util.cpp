@@ -3,6 +3,7 @@
 // Translations (0.10.0): fmt / notify / toast translate their format text, by xuanwoa (github.com/xuanwoa, pull
 // request #15).
 #include "vexmenu.h"
+#include "text_format.h"
 #include <xinput.h>
 
 #include <algorithm>
@@ -14,14 +15,14 @@ extern HMODULE g_module;  // main.cpp
 
 namespace util {
 
+// 0.15.0 (#413): any length (it cut at 1,023 bytes, and saved loadouts are longer: text_format.h).
 std::string fmt(const char* f, ...) {
-    char buf[1024];
     const std::string translated = i18n::tr(f ? f : "");
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
+    std::string out = textfmt::vformat(translated.c_str(), ap);
     va_end(ap);
-    return buf;
+    return out;
 }
 
 void log(const char* f, ...) {
@@ -41,7 +42,10 @@ void notify(const char* f, ...) {
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
     logLine((std::string("[VexMenu] ") + buf).c_str());
-    if (!ui::settings.cleanMode) showNotification(buf);
+    if (!ui::settings.cleanMode) {
+        ui::notice(buf, isWarning(f));
+        wine::noteToast();
+    }
 }
 
 void toast(const char* f, ...) {
@@ -52,7 +56,24 @@ void toast(const char* f, ...) {
     va_start(ap, f);
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
-    showNotification(buf);
+    ui::notice(buf, isWarning(f));
+    wine::noteToast();
+}
+
+// 0.13.1: a warning or error, by the English wording the call was written with (the text shown may be a translation):
+// a failure, a refusal or a reason why not. Shown only with Settings > Appearance > Warning & Error Notifications on;
+// ViceHook.log always has it. A confirmation ("Spawned", "press again to confirm") is never one.
+bool isWarning(const char* english) {
+    if (!english || !*english) return false;
+    const std::string s = lower(english);
+    static const char* const kWords[] = {"couldn't", "could not", "can't", "cannot", "isn't", "didn't", "doesn't", "won't",
+                                         "wasn't", "aren't", "hasn't", "wouldn't", "failed", "error", "not found",
+                                         "unavailable", "refused", "missing", "(vicehook.log", "vicehook.log has",
+                                         "not a ped model", "not available", "keeps dressing", "paused:", "isn't in",
+                                         "first: ", "is off: ", "no longer supported"};
+    for (const char* w : kWords)
+        if (s.find(w) != std::string::npos) return true;
+    return false;
 }
 
 std::string upper(std::string s) {
@@ -81,16 +102,7 @@ size_t utf8Len(const std::string& s) {
     return n;
 }
 
-std::string utf8Prefix(const std::string& s, size_t chars) {
-    size_t n = 0, i = 0;
-    for (; i < s.size(); ++i) {
-        if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) {
-            if (n == chars) break;
-            ++n;
-        }
-    }
-    return s.substr(0, i);
-}
+std::string utf8Prefix(const std::string& s, size_t chars) { return textfmt::utf8Prefix(s, chars); }
 
 std::vector<std::string> split(const std::string& s, char sep) {
     std::vector<std::string> out;
@@ -216,20 +228,12 @@ std::wstring moduleDir() {
 std::wstring dataDir() {
     static std::wstring dir;
     if (dir.empty()) {
-        const std::wstring base = moduleDir();
-        const std::wstring current = base + L"VexMenu";
-        // A manual upgrade keeps settings and saved data when the new folder has not been created yet.
-        if (GetFileAttributesW(current.c_str()) == INVALID_FILE_ATTRIBUTES) {
-            for (const wchar_t* legacy : {L"Kerosene", L"ViceVI"}) {
-                const std::wstring old = base + legacy;
-                const DWORD attributes = GetFileAttributesW(old.c_str());
-                if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-                MoveFileW(old.c_str(), current.c_str());
-                break;
-            }
-        }
-        CreateDirectoryW(current.c_str(), nullptr);
-        dir = current + L"\\";
+        dir = moduleDir() + L"VexMenu\\";
+        // Before the VexMenu rename the folder was ViceVI: move it so settings, bookmarks and outfits carry over.
+        const std::wstring old = moduleDir() + L"ViceVI";
+        if (GetFileAttributesW(dir.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(old.c_str()) != INVALID_FILE_ATTRIBUTES)
+            MoveFileW(old.c_str(), dir.substr(0, dir.size() - 1).c_str());
+        CreateDirectoryW(dir.c_str(), nullptr);
     }
     return dir;
 }
@@ -303,6 +307,13 @@ uint64_t g_wGen = 0;
 bool g_wRunning = false;
 std::mutex g_wDisk;  // one write to disk at a time
 
+std::map<std::wstring, double> g_held;  // under g_wLock: files whose writes are dropped until then (holdFiles)
+bool heldLocked(const std::wstring& path) {
+    if (g_held.empty()) return false;
+    auto it = g_held.find(path);
+    return it != g_held.end() && now() < it->second;
+}
+
 bool pendingText(const std::wstring& path, std::string* text) {
     std::lock_guard<std::mutex> lock(g_wLock);
     if (g_pending.empty()) return false;
@@ -330,6 +341,7 @@ bool writeFile(const std::wstring& path, const std::string& text) {
     {
         std::lock_guard<std::mutex> lock(g_wLock);
         g_pending.erase(path);  // this text is newer than one still waiting
+        if (heldLocked(path)) return true;  // Reset VexMenu moved it aside: dropped
     }
     std::lock_guard<std::mutex> disk(g_wDisk);
     return writeNow(path, text);
@@ -363,6 +375,7 @@ void writeFileSoon(const std::wstring& path, const std::string& text) {
     uint64_t gen;
     {
         std::lock_guard<std::mutex> lock(g_wLock);
+        if (heldLocked(path)) return;  // Reset VexMenu moved it aside: dropped
         gen = ++g_wGen;
         g_pending[path] = {text, gen};
 #if defined(_WIN32)
@@ -379,6 +392,18 @@ void writeFileSoon(const std::wstring& path, const std::string& text) {
 #endif
     }
     writePending(path, text, gen);  // no thread (or the simulator): now
+}
+
+void holdFiles(const std::vector<std::wstring>& paths, double seconds) {
+    {
+        std::lock_guard<std::mutex> lock(g_wLock);
+        const double until = now() + seconds;
+        for (const std::wstring& p : paths) {
+            g_held[p] = until;
+            g_pending.erase(p);
+        }
+    }
+    std::lock_guard<std::mutex> disk(g_wDisk);  // a write of one of them already under way ends before this returns
 }
 
 double now() {
@@ -417,8 +442,6 @@ bool Ini::load(const std::wstring& path) {
         // Up to 0.10.1 Visuals saved settings.ini with "VexMenu settings" as its header, with no # and no line break, so
         // it stuck to the first key ("VexMenu settingsvis_ped"), once more with every save: the key is read back as it was.
         static const std::string kStuck = "VexMenu settings";
-        static const std::string kOldStuck = "Kerosene settings";
-        while (key.size() > kOldStuck.size() && key.compare(0, kOldStuck.size(), kOldStuck) == 0) key.erase(0, kOldStuck.size());
         while (key.size() > kStuck.size() && key.compare(0, kStuck.size(), kStuck) == 0) key.erase(0, kStuck.size());
         set(key, trim(l.substr(eq + 1)));
     }
@@ -488,8 +511,22 @@ void mergeStick(SHORT& x, SHORT& y, SHORT nx, SHORT ny) {
 }
 }  // namespace
 
-bool util::padState(Pad* out) {
-    static_assert(sizeof(Pad) == sizeof(XINPUT_GAMEPAD), "Pad has XINPUT_GAMEPAD's layout");
+bool util::onPluginUnload(void (*handler)()) {
+    using Register = void (*)(HMODULE, void (*)());
+    static const Register add = [] {
+        const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+        return vh ? reinterpret_cast<Register>(reinterpret_cast<void*>(GetProcAddress(vh, "unloadHandlerRegister"))) : nullptr;
+    }();
+    if (!add || !handler || !g_module) return false;
+    add(g_module, handler);
+    return true;
+}
+
+namespace {
+// The pads through ViceHook's getPadState when it has one (XInput, and the layer's SDL3 pads), else XInput's own, merged
+// into *out. 0.14.5 (#341): out of padState, for padFollow.
+bool hookOrXInput(util::Pad* out, bool* viaHook) {
+    using util::Pad;
     static GetPadStateFn hook = nullptr;
     static XInputGetStateFn xinput = nullptr;
     static bool tried = false;
@@ -502,6 +539,7 @@ bool util::padState(Pad* out) {
             if (m) xinput = reinterpret_cast<XInputGetStateFn>(GetProcAddress(m, "XInputGetState"));
         }
     }
+    *viaHook = hook != nullptr;
     *out = Pad{};
     bool any = false;
     if (hook) any = hook(out) != FALSE;
@@ -516,6 +554,18 @@ bool util::padState(Pad* out) {
         mergeStick(out->lx, out->ly, g.sThumbLX, g.sThumbLY);
         mergeStick(out->rx, out->ry, g.sThumbRX, g.sThumbRY);
     }
+    return any;
+}
+}  // namespace
+
+bool util::padState(Pad* out) {
+    static_assert(sizeof(Pad) == sizeof(XINPUT_GAMEPAD), "Pad has XINPUT_GAMEPAD's layout");
+    if (!pads::enabled()) {  // settings.ini pad_input=0: no pad is read, by any route
+        *out = Pad{};
+        return false;
+    }
+    bool hook = false;
+    bool any = hookOrXInput(out, &hook);
     const WORD fromHook = out->buttons;
     Pad hid{};
     int hidFamily = -1;
@@ -544,6 +594,13 @@ bool util::padState(Pad* out) {
     }
     if (any) pads::padSeen();
     return any;
+}
+
+// 0.14.5 (#341, its CodeRabbit review): see core.h. No HID reader, no pad style, no log line, nothing for the filter.
+bool util::padFollow(Pad* out) {
+    if (pads::enabled()) return padState(out);
+    bool viaHook = false;
+    return hookOrXInput(out, &viaHook);
 }
 
 int util::padFamily() { return g_padFamily; }

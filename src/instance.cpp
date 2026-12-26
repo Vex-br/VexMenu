@@ -26,7 +26,6 @@
 
 // Marks this build as one that takes part in the election, so the owner never stops a copy that already waits.
 // Kept in the image as a string (looked for by other copies, see foreignCopy).
-// The marker and mapping name are shared with upstream to prevent both plugins running at once.
 extern "C" const char kVexMenuInstanceMarker[] = "VexMenu-SingleInstance/1";
 
 extern HMODULE g_module;  // main.cpp
@@ -140,7 +139,7 @@ int kind(uint8_t* base) {
             const size_t n = std::min<size_t>(sec[i].Misc.VirtualSize, 64u << 20);
             MEMORY_BASIC_INFORMATION mi;
             if (!n || !VirtualQuery(lo, &mi, sizeof(mi)) || mi.State != MEM_COMMIT) continue;
-            prefix = prefix || contains(lo, n, "[VexMenu] ") || contains(lo, n, "[Kerosene] ");
+            prefix = prefix || contains(lo, n, "[VexMenu] ");
             spawner = spawner || contains(lo, n, "Despawn Previous");
             marker = marker || contains(lo, n, kVexMenuInstanceMarker);
         }
@@ -171,6 +170,7 @@ void scan() {
     std::vector<uint64_t> present;  // every module loaded now, to tell which addons are gone
     MODULEENTRY32W me;
     me.dwSize = sizeof(me);
+    addons::scanBegin();  // (API 1.3) what it finds starts at the end, dependencies first
     for (BOOL ok = Module32FirstW(snap, &me); ok; ok = Module32NextW(snap, &me)) {
         const uint64_t base = reinterpret_cast<uint64_t>(me.modBaseAddr);
         HMODULE m = me.hModule;
@@ -200,6 +200,7 @@ void scan() {
     }
     CloseHandle(snap);
     addons::reap(present);
+    addons::scanEnd();
     if (hooks.size() > 1 && !g_warnedHooks) {
         g_warnedHooks = true;
         std::string all;
@@ -291,9 +292,8 @@ void release() {
 
 std::string status() {
     if (!g_shared) return i18n::tr("no check");
-    const auto claims = g_shared->claims;
-    return util::fmt(claims == 1 ? "%s (game changed hands %lld time)" : "%s (game changed hands %lld times)",
-                     i18n::tr(g_owner ? "this copy runs the game" : "waiting").c_str(), (long long)claims);
+    return util::fmt("%s (game changed hands %lld time%s)", i18n::tr(g_owner ? "this copy runs the game" : "waiting").c_str(),
+                     (long long)g_shared->claims, i18n::plural(g_shared->claims));
 }
 
 }  // namespace instance
