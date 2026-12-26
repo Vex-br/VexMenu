@@ -1,6 +1,6 @@
 # VexMenu changelog
 
-## 0.15.0-alpha
+## 0.15.0
 
 **Atualização da base do Kerosene e revisão em português brasileiro.**
 

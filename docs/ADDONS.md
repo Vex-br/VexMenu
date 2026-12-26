@@ -2473,7 +2473,7 @@ again each time (it takes about 25 nanoseconds). The table must stay valid for a
 - `addon_info(ctx, id, &status)` gives an addon's `state` (`VEXMENU_ADDON_RUNNING`, `_WAITING`, `_OFF` or `_FAILED`),
   `name` and `version`, or returns `VEXMENU_NOT_FOUND` when it isn't installed. `"vexmenu"` is VexMenu itself.
 - `service_info(ctx, name, &info)` tells whose a service is (`provider`, and its `version`) and what `kind` it is.
-- VexMenu's own services, called like any other: `vexmenu.version` (`{"vexmenu":"0.15.0-alpha","api":"1.4",
+- VexMenu's own services, called like any other: `vexmenu.version` (`{"vexmenu":"0.15.0","api":"1.4",
   "game_build":...}`), `vexmenu.addons` (every addon: `id`, `name`, `version`, `state`, `why` it waits, and its
   `requires` lines), `vexmenu.services` (every service: `name`, `provider` and `kind`) and (1.4) `vexmenu.paths`
   ([folders](#finding-folders-api-14)).

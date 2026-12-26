@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 OFFICIAL_SHA256 = "480609eb6048bfa68319c38ed4b0310e8ff0346d68ae27d82520bc67fb3f90bc"
 OFFICIAL_SOURCE = "https://github.com/ACDevkit/Kerosene/releases/tag/v0.15.0-alpha"
-VERSION = "0.15.0-alpha"
+VERSION = "0.15.0"
 PRIVATE = {"settings.ini", "favorites.txt", "outfits.ini", "bodyshape.ini", "state.ini", "bookmarks.txt", "loadouts.txt",
            "keybinds.ini", "saved_npcs.ini", "saved_looks.ini", "vehicles_saved.ini", "wear_look.ini"}
 

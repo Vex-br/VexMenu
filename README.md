@@ -2,11 +2,11 @@
 
 Mod menu em português brasileiro para o **modo história offline de GTA VI**. Desenvolvido por **Vex** a partir do [Kerosene](https://github.com/ACDevkit/Kerosene), de **ACDevkit e colaboradores**.
 
-**[Baixar a 0.15.0-alpha para Vodka](https://github.com/Vex-br/VexMenu/releases/download/v0.15.0-alpha/VexMenu-0.15.0-alpha-vodka.zip)** · [Notas da versão](https://github.com/Vex-br/VexMenu/releases/tag/v0.15.0-alpha) · [Instalação e backup](release/INSTALL-vodka.md)
+**[Baixar a 0.15.0 para Vodka](https://github.com/Vex-br/VexMenu/releases/download/v0.15.0/VexMenu-0.15.0-vodka.zip)** · [Notas da versão](https://github.com/Vex-br/VexMenu/releases/tag/v0.15.0) · [Instalação e backup](release/INSTALL-vodka.md)
 
 O VexMenu herda do [Kerosene 0.15.0-alpha](https://github.com/ACDevkit/Kerosene/blob/v0.15.0-alpha/README.md) o suporte a **Vodka, LarpCity, MiniXS, larp-amd e GIMZZY**. Nos cinco ports, a tecla padrão para abrir o menu é **F4**. [Confira a compatibilidade por port](#ports-e-compatibilidade).
 
-## Novidades da 0.15.0-alpha
+## Novidades da 0.15.0
 
 - **Interiores trancados (experimental).** Em **Mundo → Abrir interiores trancados**, aproxime-se até 4 m de uma porta com dobradiças. Cada acionamento tenta abrir uma porta. Em portas duplas, use o comando novamente para a outra folha. O recurso depende dos interiores carregados pelo jogo. Evite usar em missões.
 - **Editor de cenário e personagem.** Posicione objetos, ajuste a câmera, personalize o corpo e recupere a aparência do protagonista.
@@ -53,11 +53,11 @@ Alguns nomes de peças, modelos e locais ainda aparecem no idioma original.
 
 **Build do jogo:** GTA VI Xbox Series 1.0.2.1 · **Modo história offline**
 
-> A versão **0.15.0-alpha** foi testada em jogo no **Vodka**. A validação desta versão no LarpCity, MiniXS, larp-amd e GIMZZY ainda está pendente. O ZIP disponível segue a estrutura de pastas do Vodka. Os demais ports podem exigir caminhos de instalação diferentes.
+> A versão **0.15.0** foi testada em jogo no **Vodka**. A validação desta versão no LarpCity, MiniXS, larp-amd e GIMZZY ainda está pendente. O ZIP disponível segue a estrutura de pastas do Vodka. Os demais ports podem exigir caminhos de instalação diferentes.
 
 | Port | Tecla padrão | Estado da validação no VexMenu |
 | --- | --- | --- |
-| **Vodka** | **F4** | Versão 0.15.0-alpha testada em jogo no Vodka 0.5.5. |
+| **Vodka** | **F4** | Versão 0.15.0 testada em jogo no Vodka 0.5.5. |
 | **LarpCity** | **F4** | Suporte herdado do Kerosene. Teste em jogo pendente. |
 | **MiniXS** | **F4** | Suporte herdado do Kerosene. Teste em jogo pendente. |
 | **larp-amd** | **F4** | Suporte herdado do Kerosene. Teste em jogo pendente. |
@@ -74,7 +74,7 @@ Se você testou outro port, [conte como foi](https://github.com/Vex-br/VexMenu/i
 
 **Atualizando de uma versão anterior?** Copie também os dois catálogos novos da oficina, `vehicle_parts.txt` e `vehicle_model_parts.txt`. Mantenha a `SDL3.dll` que acompanha o Vodka.
 
-1. Feche o jogo e o Vodka. Extraia o ZIP `VexMenu-0.15.0-alpha-vodka.zip` em uma pasta separada e faça o backup descrito no guia.
+1. Feche o jogo e o Vodka. Extraia o ZIP `VexMenu-0.15.0-vodka.zip` em uma pasta separada e faça o backup descrito no guia.
 2. Coloque `xinput1_4.dll` ao lado de `vodka.exe`. Copie `VexMenu.asi` e `ViceHook.dll` para `mods/` e mescle a pasta `mods/VexMenu/` com a instalação existente.
 3. Abra o modo história e aperte **F4** ou **R1 + direcional esquerdo** no controle PlayStation.
 

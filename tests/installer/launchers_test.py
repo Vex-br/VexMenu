@@ -8,7 +8,7 @@ K=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); 
 def w(p,b=b'x'): os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'wb').write(b if isinstance(b,bytes) else b.encode())
 def zipd(d,larp):
     for f in ('install.bat','update.bat'): os.makedirs(d,exist_ok=True); shutil.copy(K+'\\release\\'+f,d)
-    w(d+r'\mods\VexMenu.asi',b'NEW VEXMENU-VERSION:0.15.0-alpha: [VexMenu] Despawn Previous'); w(d+r'\mods\ViceHook.dll',b'NEWVH'); w(d+r'\mods\VexMenu\banner.png')
+    w(d+r'\mods\VexMenu.asi',b'NEW VEXMENU-VERSION:0.15.0: [VexMenu] Despawn Previous'); w(d+r'\mods\ViceHook.dll',b'NEWVH'); w(d+r'\mods\VexMenu\banner.png')
     if larp: w(d+r'\bin\xinput1_4.dll',b'LOADER')
 def env(r,**k):
     e={k_:v for k_,v in os.environ.items() if not k_.upper().startswith('DARNER')}
@@ -135,7 +135,7 @@ def lucia_review():
     return out
 def feed(r):
     import zipfile,hashlib
-    f=r+r'\feed'; v='0.15.0-alpha'; names=[]
+    f=r+r'\feed'; v='0.15.0'; names=[]
     for l,n in ((0,'victory-darner'),(1,'larp')):
         d=f+r'\p%d'%l; zipd(d,l); names.append('VexMenu-%s-%s.zip'%(v,n))
         for x in ('install.bat','update.bat'):
